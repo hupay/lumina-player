@@ -1,0 +1,88 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:MusicPlayer.ViewModels"
+        xmlns:views="using:MusicPlayer.Views"
+        x:Class="MusicPlayer.Views.MainWindow"
+        x:DataType="vm:MainViewModel"
+        Width="1280"
+        Height="820"
+        MinWidth="1000"
+        MinHeight="660"
+        WindowStartupLocation="CenterScreen"
+        WindowDecorations="None"
+        Background="{DynamicResource InkBrush}">
+  <Grid RowDefinitions="46,*,76">
+    <!-- 自绘标题栏 -->
+    <Border Grid.Row="0"
+            Background="{DynamicResource InkRaisedBrush}"
+            BorderBrush="{DynamicResource HairlineBrush}"
+            BorderThickness="0,0,0,1"
+            PointerPressed="OnTitleBarPressed">
+      <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="18,0" Spacing="10">
+          <TextBlock Text="♪" FontSize="16" Foreground="{DynamicResource ChampagneBrush}" VerticalAlignment="Center" />
+          <TextBlock Text="MUSIC PLAYER"
+                     FontSize="12"
+                     FontWeight="SemiBold"
+                     Foreground="{DynamicResource CreamBrush}"
+                     LetterSpacing="2"
+                     VerticalAlignment="Center" />
+        </StackPanel>
+        <Button Grid.Column="1" Theme="{StaticResource IconButton}" Content="&#x2013;" Width="44" Height="30" FontSize="14" Click="OnMinimize" />
+        <Button Grid.Column="2" Theme="{StaticResource IconButton}" Content="&#x25A1;" Width="44" Height="30" FontSize="11" Click="OnMaximize" />
+        <Button Grid.Column="3" Theme="{StaticResource IconButton}" Content="&#x2715;" Width="44" Height="30" FontSize="12" Click="OnClose" />
+      </Grid>
+    </Border>
+
+    <!-- 主体：左侧导航 + 内容 -->
+    <Grid Grid.Row="1" ColumnDefinitions="168,*">
+      <Border Grid.Column="0"
+              Background="{DynamicResource InkRaisedBrush}"
+              BorderBrush="{DynamicResource HairlineBrush}"
+              BorderThickness="0,0,1,0"
+              Padding="10">
+        <StackPanel Margin="0,18,0,0" Spacing="6">
+          <ToggleButton Theme="{StaticResource NavButton}"
+                        IsChecked="{Binding IsLibraryPage}"
+                        Command="{Binding GoLibraryCommand}"
+                        HorizontalContentAlignment="Stretch">
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <TextBlock Text="♫" FontSize="16" />
+              <TextBlock Text="媒体库" />
+            </StackPanel>
+          </ToggleButton>
+          <ToggleButton Theme="{StaticResource NavButton}"
+                        IsChecked="{Binding IsNowPlayingPage}"
+                        Command="{Binding GoNowPlayingCommand}"
+                        HorizontalContentAlignment="Stretch">
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <TextBlock Text="◉" FontSize="14" />
+              <TextBlock Text="正在播放" />
+            </StackPanel>
+          </ToggleButton>
+          <ToggleButton Theme="{StaticResource NavButton}"
+                        IsChecked="{Binding IsSettingsPage}"
+                        Command="{Binding GoSettingsCommand}"
+                        HorizontalContentAlignment="Stretch">
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <TextBlock Text="⚙" FontSize="15" />
+              <TextBlock Text="设置" />
+            </StackPanel>
+          </ToggleButton>
+        </StackPanel>
+      </Border>
+
+      <Border Grid.Column="1" Padding="24,18">
+        <ContentControl Content="{Binding CurrentPage}" />
+      </Border>
+    </Grid>
+
+    <!-- 底部播放条 -->
+    <Border Grid.Row="2"
+            Background="{DynamicResource InkRaisedBrush}"
+            BorderBrush="{DynamicResource HairlineBrush}"
+            BorderThickness="0,1,0,0">
+      <views:PlayerBarView DataContext="{Binding PlayerBar}" />
+    </Border>
+  </Grid>
+</Window>

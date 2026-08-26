@@ -1,0 +1,38 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:MusicPlayer.ViewModels"
+             xmlns:views="using:MusicPlayer.Views"
+             xmlns:conv="using:MusicPlayer.Converters"
+             x:Class="MusicPlayer.App.App"
+             RequestedThemeVariant="Dark">
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="avares://MusicPlayer.App/Themes/Colors.axaml" />
+        <ResourceInclude Source="avares://MusicPlayer.App/Themes/ControlThemes.axaml" />
+      </ResourceDictionary.MergedDictionaries>
+      <conv:BoolToGlyphConverter x:Key="BoolToGlyph" />
+      <conv:BoolToOpacityConverter x:Key="BoolToOpacity" />
+      <conv:BoolToBrushConverter x:Key="BoolToBrush" />
+      <conv:InverseBoolConverter x:Key="InverseBool" />
+    </ResourceDictionary>
+  </Application.Resources>
+
+  <Application.Styles>
+    <FluentTheme />
+    <StyleInclude Source="avares://MusicPlayer.App/Themes/Controls.axaml" />
+  </Application.Styles>
+
+  <Application.DataTemplates>
+    <!-- VM → View 显式映射（编译绑定，AOT 安全，无反射 ViewLocator） -->
+    <DataTemplate DataType="{x:Type vm:LibraryViewModel}">
+      <views:LibraryView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type vm:NowPlayingViewModel}">
+      <views:NowPlayingView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type vm:SettingsViewModel}">
+      <views:SettingsView />
+    </DataTemplate>
+  </Application.DataTemplates>
+</Application>

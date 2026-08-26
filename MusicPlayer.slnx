@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MusicPlayer.App/MusicPlayer.App.csproj" />
+    <Project Path="src/MusicPlayer.Core/MusicPlayer.Core.csproj" />
+    <Project Path="src/MusicPlayer.Desktop/MusicPlayer.Desktop.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MusicPlayer.Core.Tests/MusicPlayer.Core.Tests.csproj" />
+  </Folder>
+</Solution>

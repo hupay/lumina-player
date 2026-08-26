@@ -1,0 +1,84 @@
+using Avalonia;
+using Avalonia.Controls.ApplicationLifetimes;
+using MusicPlayer;
+using MusicPlayer.Core.Data;
+using AppType = MusicPlayer.App.App;
+using MusicPlayer.Core.MediaLibrary;
+using MusicPlayer.Core.Metadata;
+using MusicPlayer.Core.Online;
+using MusicPlayer.Core.Playback;
+using MusicPlayer.Desktop.Audio;
+using MusicPlayer.Desktop.Services;
+using MusicPlayer.Views;
+
+namespace MusicPlayer.Desktop;
+
+internal static class Program
+{
+    // 托盘与媒体键钩子需保持引用存活，防 GC
+    private static TrayService? _tray;
+    private static MediaKeyHook? _mediaKeys;
+
+    [STAThread]
+    public static int Main(string[] args)
+    {
+        if (args.Contains("--smoke"))
+        {
+            return Smoke.Run();
+        }
+
+        return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+    }
+
+    public static AppBuilder BuildAvaloniaApp()
+    {
+        AppType.Services = Compose();
+        AppType.PlatformSetup = WirePlatformServices;
+        return AppBuilder.Configure<AppType>().UsePlatformDetect().WithInterFont();
+    }
+
+    /// <summary>窗口创建后接线 Windows 专属服务（托盘 + 媒体键）。运行于 UI 线程。</summary>
+    private static void WirePlatformServices(IClassicDesktopStyleApplicationLifetime lifetime)
+    {
+        var window = (MainWindow)lifetime.MainWindow!;
+        var player = AppType.Services!.Player;
+
+        _tray = new TrayService(window, lifetime);
+        _tray.Initialize();
+
+        _mediaKeys = new MediaKeyHook();
+        _mediaKeys.PlayPausePressed += () => _ = player.TogglePlayPauseAsync();
+        _mediaKeys.NextPressed += () => _ = player.NextAsync();
+        _mediaKeys.PreviousPressed += () => _ = player.PreviousAsync();
+    }
+
+    /// <summary>手动组合根：构造全部服务并注入 App（AOT 安全，无反射容器）。</summary>
+    private static AppServices Compose()
+    {
+        var appData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MusicPlayer");
+        Directory.CreateDirectory(appData);
+
+        var db = new Database(Path.Combine(appData, "musicplayer.db"));
+        var settings = new SettingsRepo(db);
+        var songs = new SongRepo(db);
+        var playlists = new PlaylistRepo(db);
+        var covers = new CoverRepo(Path.Combine(appData, "covers"));
+        var directories = new DirectoryRepo(db);
+        var lyrics = new LyricsRepo(db);
+        var scanner = new MediaScanner(songs, directories, new AtTagReader());
+
+        var http = OnlineHttpClient.Create();
+        var enrichment = new EnrichmentService(
+            http,
+            new ItunesClient(http),
+            new MusicBrainzClient(http),
+            new LrclibClient(http),
+            new AsyncRateLimiter(TimeSpan.FromSeconds(1)),
+            songs, covers, lyrics);
+
+        var player = new NAudioPlayer();
+        var controller = new PlayerController(player);
+
+        return new AppServices(db, songs, playlists, covers, directories, lyrics, settings, scanner, enrichment, controller);
+    }
+}

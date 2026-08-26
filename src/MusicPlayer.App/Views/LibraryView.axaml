@@ -1,0 +1,239 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:MusicPlayer.ViewModels"
+             xmlns:models="using:MusicPlayer.Core.Models"
+             x:Class="MusicPlayer.Views.LibraryView"
+             x:DataType="vm:LibraryViewModel">
+  <Grid RowDefinitions="Auto,Auto,*,Auto">
+    <!-- 顶栏：标题 + 搜索 + 导入 -->
+    <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12" Margin="0,0,0,16">
+      <TextBlock Grid.Column="0" Text="媒体库"
+                 FontFamily="Inter, Microsoft YaHei UI" FontSize="24" FontWeight="SemiBold"
+                 Foreground="{DynamicResource CreamBrush}" VerticalAlignment="Center" />
+      <TextBox Grid.Column="1" PlaceholderText="搜索歌曲 / 歌手 / 专辑"
+               Text="{Binding SearchText}" Width="260" VerticalAlignment="Center" />
+      <Button Grid.Column="2" Theme="{StaticResource ChampagneButton}" Content="＋ 导入文件夹"
+              Command="{Binding ImportFolderCommand}" VerticalAlignment="Center" />
+    </Grid>
+
+    <!-- 页签 -->
+    <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="4" Margin="0,0,0,14">
+      <ToggleButton Theme="{StaticResource NavButton}" IsChecked="{Binding IsSongsTab}" Command="{Binding ShowSongsCommand}" Content="歌曲" />
+      <ToggleButton Theme="{StaticResource NavButton}" IsChecked="{Binding IsAlbumsTab}" Command="{Binding ShowAlbumsCommand}" Content="专辑" />
+      <ToggleButton Theme="{StaticResource NavButton}" IsChecked="{Binding IsArtistsTab}" Command="{Binding ShowArtistsCommand}" Content="歌手" />
+      <ToggleButton Theme="{StaticResource NavButton}" IsChecked="{Binding IsPlaylistsTab}" Command="{Binding ShowPlaylistsCommand}" Content="歌单" />
+    </StackPanel>
+
+    <!-- 内容 -->
+    <Grid Grid.Row="2">
+      <!-- 歌曲列表（支持多选批量加入歌单） -->
+      <Border IsVisible="{Binding IsSongsTab}" Background="{DynamicResource InkRaisedBrush}" CornerRadius="14"
+              BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
+        <Grid RowDefinitions="*,Auto">
+          <ListBox x:Name="SongsList"
+                   Grid.Row="0"
+                   ItemsSource="{Binding Songs}"
+                   SelectedItem="{Binding SelectedSong}"
+                   SelectedItems="{Binding SelectedSongs}"
+                   SelectionMode="Multiple"
+                   Background="Transparent"
+                   BorderThickness="0"
+                   DoubleTapped="OnSongsDoubleTapped"
+                   ScrollViewer.VerticalScrollBarVisibility="Auto">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:SongItem">
+                <Grid ColumnDefinitions="*,1.1*,1.1*,70" ColumnSpacing="10">
+                  <TextBlock Grid.Column="0" Text="{Binding Title}" Foreground="{DynamicResource CreamBrush}" FontSize="13" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Grid.Column="1" Text="{Binding Artist}" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Grid.Column="2" Text="{Binding Album}" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Grid.Column="3" Text="{Binding Duration}" Foreground="{DynamicResource MutedDimBrush}" FontSize="12" TextAlignment="Right" />
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+
+          <!-- 批量操作栏 -->
+          <Border Grid.Row="1" IsVisible="{Binding HasSelection}"
+                  BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,1,0,0"
+                  Padding="10,8" CornerRadius="0,0,14,14" Background="{DynamicResource InkSoftBrush}">
+            <Grid ColumnDefinitions="Auto,220,*,Auto" ColumnSpacing="10">
+              <TextBlock Grid.Column="0" Text="{Binding SelectedCountText}" VerticalAlignment="Center"
+                         Foreground="{DynamicResource ChampagneBrush}" FontSize="12" />
+              <ComboBox Grid.Column="1" ItemsSource="{Binding Playlists}"
+                        SelectedItem="{Binding AddToPlaylistTarget}"
+                        PlaceholderText="选择目标歌单"
+                        FontSize="12">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:PlaylistItem">
+                    <TextBlock Text="{Binding Name}" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+              <Button Grid.Column="3" Theme="{StaticResource ChampagneButton}" Content="加入歌单"
+                      Command="{Binding AddSelectedToPlaylistCommand}" />
+            </Grid>
+          </Border>
+        </Grid>
+      </Border>
+
+      <!-- 专辑卡片墙 -->
+      <ScrollViewer IsVisible="{Binding IsAlbumsTab}">
+        <ItemsControl ItemsSource="{Binding Albums}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <WrapPanel />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:AlbumItem">
+              <Button Background="Transparent" BorderThickness="0" Padding="0" Margin="0,0,18,18" Cursor="Hand"
+                      Click="OnAlbumClick">
+                <StackPanel Width="158">
+                  <Border Width="158" Height="158" CornerRadius="14" ClipToBounds="True"
+                          Background="{DynamicResource InkSoftBrush}"
+                          BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
+                    <Image Source="{Binding Cover}" Stretch="UniformToFill" />
+                  </Border>
+                  <TextBlock Text="{Binding Name}" Foreground="{DynamicResource CreamBrush}" FontSize="13" FontWeight="SemiBold"
+                             Margin="2,10,2,0" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Text="{Binding AlbumArtist}" Foreground="{DynamicResource MutedBrush}" FontSize="11"
+                             Margin="2,3,2,0" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Text="{Binding SongCountText}" Foreground="{DynamicResource MutedDimBrush}" FontSize="11" Margin="2,3,2,0" />
+                </StackPanel>
+              </Button>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+
+      <!-- 歌手列表 -->
+      <ListBox IsVisible="{Binding IsArtistsTab}" ItemsSource="{Binding Artists}" Background="Transparent"
+               BorderThickness="0" DoubleTapped="OnArtistDoubleTapped">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="models:Artist">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <TextBlock Text="{Binding Name}" Foreground="{DynamicResource CreamBrush}" FontSize="13" />
+              <TextBlock Text="{Binding SongCount} 首 · {Binding AlbumCount} 张" Foreground="{DynamicResource MutedDimBrush}" FontSize="12" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+
+      <!-- 歌单管理（编辑器） -->
+      <Grid IsVisible="{Binding IsPlaylistsTab}" ColumnDefinitions="240,*" ColumnSpacing="14">
+        <Border Grid.Column="0" Background="{DynamicResource InkRaisedBrush}" CornerRadius="14"
+                BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1" Padding="14">
+          <StackPanel Spacing="10">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+              <TextBlock Grid.Column="0" Text="我的歌单" FontSize="14" FontWeight="SemiBold"
+                         Foreground="{DynamicResource CreamBrush}" VerticalAlignment="Center" />
+              <Button Grid.Column="1" Theme="{StaticResource IconButton}" Content="＋" FontSize="16" Padding="8,2"
+                      ToolTip.Tip="新建歌单" Command="{Binding BeginCreatePlaylistCommand}" />
+            </Grid>
+            <ListBox ItemsSource="{Binding Playlists}" SelectedItem="{Binding SelectedPlaylist}"
+                     Background="Transparent" BorderThickness="0" MinHeight="180">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:PlaylistItem">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <TextBlock Grid.Column="0" Text="{Binding Name}" FontSize="13" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="1" Text="{Binding SongCount}" FontSize="11"
+                               Foreground="{DynamicResource MutedDimBrush}" />
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <!-- 新建歌单内联输入 -->
+            <Grid IsVisible="{Binding IsCreatingNewPlaylist}" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+              <TextBox Grid.Column="0" PlaceholderText="新歌单名" Text="{Binding NewPlaylistName}" />
+              <Button Grid.Column="1" Theme="{StaticResource ChampagneButton}" Content="确定" Padding="12,5"
+                      Command="{Binding CreatePlaylistCommand}" />
+              <Button Grid.Column="2" Content="✕" Padding="8,5"
+                      Command="{Binding CancelCreatePlaylistCommand}" />
+            </Grid>
+            <Button Content="删除当前歌单"
+                    IsVisible="{Binding HasSelectedPlaylist}"
+                    BorderBrush="{DynamicResource HairlineLightBrush}" BorderThickness="1"
+                    CornerRadius="8" Padding="10,5" HorizontalAlignment="Left"
+                    Command="{Binding DeleteSelectedPlaylistCommand}" />
+          </StackPanel>
+        </Border>
+
+        <!-- 右侧：歌单编辑器 -->
+        <Border Grid.Column="1" IsVisible="{Binding HasEditor}"
+                Background="{DynamicResource InkRaisedBrush}" CornerRadius="14"
+                BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1" Padding="16">
+          <Grid RowDefinitions="Auto,Auto,*,Auto">
+            <!-- 头部：封面拼图 + 名称/重命名 + 播放 -->
+            <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+              <Border Grid.Column="0" Width="84" Height="84" CornerRadius="10" ClipToBounds="True"
+                      Background="{DynamicResource InkSoftBrush}"
+                      BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
+                <Image Source="{Binding Editor.Cover}" Stretch="UniformToFill" />
+              </Border>
+              <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center">
+                <TextBox Text="{Binding Editor.Name}" Width="240" PlaceholderText="歌单名称" />
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                  <Button Theme="{StaticResource ChampagneButton}" Content="重命名"
+                          Padding="12,4" Command="{Binding Editor.RenameCommand}" />
+                  <TextBlock Text="{Binding Editor.SongCount, StringFormat='{}{0} 首'}"
+                             Foreground="{DynamicResource MutedBrush}" FontSize="12" VerticalAlignment="Center" />
+                </StackPanel>
+              </StackPanel>
+              <Button Grid.Column="2" Theme="{StaticResource ChampagneButton}" Content="▶ 播放歌单"
+                      VerticalAlignment="Center" Command="{Binding PlayCurrentPlaylistCommand}" />
+            </Grid>
+
+            <!-- 筛选栏 -->
+            <Grid Grid.Row="1" ColumnDefinitions="*,200,170" ColumnSpacing="8" Margin="0,14,0,8">
+              <TextBox Grid.Column="0" PlaceholderText="搜索歌曲 / 歌手 / 专辑" Text="{Binding Editor.Search}" />
+              <ComboBox Grid.Column="1" ItemsSource="{Binding Editor.Artists}"
+                        SelectedItem="{Binding Editor.ArtistFilter}" PlaceholderText="全部歌手">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate>
+                    <TextBlock Text="{Binding}" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+              <ComboBox Grid.Column="2" SelectedIndex="{Binding Editor.MembershipFilterIndex}">
+                <ComboBoxItem Content="全部歌曲" />
+                <ComboBoxItem Content="已在歌单内" />
+                <ComboBoxItem Content="歌单外" />
+              </ComboBox>
+            </Grid>
+
+            <!-- 歌曲列表：勾选即入歌单 -->
+            <ListBox Grid.Row="2" ItemsSource="{Binding Editor.Songs}"
+                     Background="Transparent" BorderThickness="0"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:EditableSongItem">
+                  <Grid ColumnDefinitions="Auto,*,1.1*,70" ColumnSpacing="10">
+                    <CheckBox Grid.Column="0" IsChecked="{Binding InPlaylist}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{Binding Title}" Foreground="{DynamicResource CreamBrush}" FontSize="13" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="2" Text="{Binding Artist}" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="3" Text="{Binding Duration}" Foreground="{DynamicResource MutedDimBrush}" FontSize="12" TextAlignment="Right" />
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+
+            <TextBlock Grid.Row="3" Text="勾选 = 加入歌单；取消勾选 = 移出。筛选会随勾选自动更新。"
+                       Foreground="{DynamicResource MutedDimBrush}" FontSize="11" Margin="2,8,0,0" />
+          </Grid>
+        </Border>
+
+        <!-- 未选歌单提示 -->
+        <Border Grid.Column="1" IsVisible="{Binding HasEditor, Converter={StaticResource InverseBool}}"
+                Background="{DynamicResource InkRaisedBrush}" CornerRadius="14"
+                BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
+          <TextBlock Text="选择左侧歌单开始编辑，或先新建一个歌单"
+                     Foreground="{DynamicResource MutedBrush}" FontSize="13"
+                     HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+      </Grid>
+    </Grid>
+
+    <!-- 状态栏 -->
+    <TextBlock Grid.Row="3" Text="{Binding Status}" Foreground="{DynamicResource MutedBrush}" FontSize="12" Margin="0,10,0,0" />
+  </Grid>
+</UserControl>

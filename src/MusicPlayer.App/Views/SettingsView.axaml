@@ -1,0 +1,93 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:MusicPlayer.ViewModels"
+             x:Class="MusicPlayer.Views.SettingsView"
+             x:Name="Root"
+             x:DataType="vm:SettingsViewModel">
+  <ScrollViewer>
+    <StackPanel Spacing="20" MaxWidth="780" HorizontalAlignment="Left">
+      <TextBlock Text="设置"
+                 FontFamily="Inter, Microsoft YaHei UI" FontSize="24" FontWeight="SemiBold"
+                 Foreground="{DynamicResource CreamBrush}" />
+
+      <!-- 扫描目录 -->
+      <Border Background="{DynamicResource InkRaisedBrush}" CornerRadius="14"
+              BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1"
+              Padding="20" Margin="0,0,0,6">
+        <StackPanel Spacing="12">
+          <TextBlock Text="扫描目录" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource CreamBrush}" />
+          <TextBlock Text="添加音乐文件夹后会自动导入其中的 mp3 / wav / flac / m4a 文件。"
+                     FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+          <ItemsControl ItemsSource="{Binding ScanFolders}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Grid ColumnDefinitions="*,Auto" Margin="0,2">
+                  <TextBlock Text="{Binding}" FontSize="12" Foreground="{DynamicResource MutedBrush}"
+                             VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                  <Button Content="✕"
+                          FontSize="11" Padding="8,3" Margin="8,0,0,0"
+                          Command="{Binding #Root.DataContext.RemoveFolderCommand}"
+                          CommandParameter="{Binding}" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,4,0,0">
+            <Button Theme="{StaticResource ChampagneButton}" Content="添加目录" Command="{Binding AddFolderCommand}" />
+            <Button Content="重新扫描全部" Command="{Binding ScanAllCommand}" />
+          </StackPanel>
+          <TextBlock Text="{Binding Status}" FontSize="12" Foreground="{DynamicResource ChampagneBrush}" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+
+      <!-- 均衡器 -->
+      <Border Background="{DynamicResource InkRaisedBrush}" CornerRadius="14"
+              BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1"
+              Padding="20" Margin="0,0,0,6">
+        <StackPanel Spacing="12">
+          <TextBlock Text="均衡器" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource CreamBrush}" />
+          <TextBlock Text="5 段峰形均衡器，范围 -12 ~ +12 dB。" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
+          <Grid ColumnDefinitions="64,*,70" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="10" Margin="0,4,0,0">
+            <TextBlock Grid.Row="0" Grid.Column="0" Text="低音" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
+            <Slider Grid.Row="0" Grid.Column="1" Theme="{StaticResource ChampagneSlider}" Minimum="-12" Maximum="12" Value="{Binding EqBass}" />
+            <TextBlock Grid.Row="0" Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" FontSize="11" Foreground="{DynamicResource ChampagneBrush}"
+                       Text="{Binding EqBass, StringFormat='{}{0:0.#} dB'}" />
+
+            <TextBlock Grid.Row="1" Grid.Column="0" Text="中低" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
+            <Slider Grid.Row="1" Grid.Column="1" Theme="{StaticResource ChampagneSlider}" Minimum="-12" Maximum="12" Value="{Binding EqLowMid}" />
+            <TextBlock Grid.Row="1" Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" FontSize="11" Foreground="{DynamicResource ChampagneBrush}"
+                       Text="{Binding EqLowMid, StringFormat='{}{0:0.#} dB'}" />
+
+            <TextBlock Grid.Row="2" Grid.Column="0" Text="中音" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
+            <Slider Grid.Row="2" Grid.Column="1" Theme="{StaticResource ChampagneSlider}" Minimum="-12" Maximum="12" Value="{Binding EqMid}" />
+            <TextBlock Grid.Row="2" Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" FontSize="11" Foreground="{DynamicResource ChampagneBrush}"
+                       Text="{Binding EqMid, StringFormat='{}{0:0.#} dB'}" />
+
+            <TextBlock Grid.Row="3" Grid.Column="0" Text="中高" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
+            <Slider Grid.Row="3" Grid.Column="1" Theme="{StaticResource ChampagneSlider}" Minimum="-12" Maximum="12" Value="{Binding EqHighMid}" />
+            <TextBlock Grid.Row="3" Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" FontSize="11" Foreground="{DynamicResource ChampagneBrush}"
+                       Text="{Binding EqHighMid, StringFormat='{}{0:0.#} dB'}" />
+
+            <TextBlock Grid.Row="4" Grid.Column="0" Text="高音" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
+            <Slider Grid.Row="4" Grid.Column="1" Theme="{StaticResource ChampagneSlider}" Minimum="-12" Maximum="12" Value="{Binding EqTreble}" />
+            <TextBlock Grid.Row="4" Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" FontSize="11" Foreground="{DynamicResource ChampagneBrush}"
+                       Text="{Binding EqTreble, StringFormat='{}{0:0.#} dB'}" />
+          </Grid>
+          <Button Content="重置均衡器" Command="{Binding ResetEqCommand}" HorizontalAlignment="Left" />
+        </StackPanel>
+      </Border>
+
+      <!-- 在线补齐 -->
+      <Border Background="{DynamicResource InkRaisedBrush}" CornerRadius="14"
+              BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1"
+              Padding="20">
+        <StackPanel Spacing="12">
+          <TextBlock Text="在线信息补齐" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource CreamBrush}" />
+          <TextBlock Text="封面缺失时从 iTunes / MusicBrainz 补齐封面，歌词从 LRCLib 获取，并缓存到本地数据库。"
+                     FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+          <ToggleSwitch IsChecked="{Binding EnableOnline}" OnContent="开启" OffContent="关闭" />
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

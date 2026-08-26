@@ -1,0 +1,37 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- 墨黑基调 -->
+  <SolidColorBrush x:Key="InkBrush" Color="#16161A" />
+  <SolidColorBrush x:Key="InkRaisedBrush" Color="#1D1D22" />
+  <SolidColorBrush x:Key="InkSoftBrush" Color="#26262C" />
+  <SolidColorBrush x:Key="InkOverlayBrush" Color="#E6141418" />
+
+  <!-- 香槟金主点缀 -->
+  <SolidColorBrush x:Key="ChampagneBrush" Color="#C9A96A" />
+  <SolidColorBrush x:Key="ChampagneHoverBrush" Color="#DCC391" />
+  <SolidColorBrush x:Key="ChampagneDimBrush" Color="#A98C55" />
+
+  <!-- 玫瑰金辅助 -->
+  <SolidColorBrush x:Key="RoseGoldBrush" Color="#D4B48F" />
+
+  <!-- 文字 -->
+  <SolidColorBrush x:Key="CreamBrush" Color="#F2EDE3" />
+  <SolidColorBrush x:Key="MutedBrush" Color="#8A8578" />
+  <SolidColorBrush x:Key="MutedDimBrush" Color="#5A564E" />
+
+  <!-- 边框与分隔 -->
+  <SolidColorBrush x:Key="HairlineBrush" Color="#2C2C33" />
+  <SolidColorBrush x:Key="HairlineLightBrush" Color="#3A3A42" />
+  <SolidColorBrush x:Key="SliderTrackBrush" Color="#4A4A54" />
+
+  <!-- 渐变 -->
+  <LinearGradientBrush x:Key="ChampagneGradientBrush" StartPoint="0%,0%" EndPoint="100%,100%">
+    <GradientStop Offset="0" Color="#DCC391" />
+    <GradientStop Offset="1" Color="#B08D57" />
+  </LinearGradientBrush>
+  <LinearGradientBrush x:Key="AmbientBrush" StartPoint="0%,0%" EndPoint="100%,100%">
+    <GradientStop Offset="0" Color="#221F1A" />
+    <GradientStop Offset="0.6" Color="#17181D" />
+    <GradientStop Offset="1" Color="#1A1713" />
+  </LinearGradientBrush>
+</ResourceDictionary>
