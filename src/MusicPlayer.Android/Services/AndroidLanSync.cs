@@ -21,7 +21,9 @@ public sealed class AndroidLanSync : ILanSync
     private readonly string _appData;
     private readonly LanSyncClient _client = new();
 
-    public AndroidLanSync(Context context, SongRepo songs, PlaylistRepo playlists, Database db, SettingsRepo settings, string appData)
+    private readonly SyncLogRepo _syncLog;
+
+    public AndroidLanSync(Context context, SongRepo songs, PlaylistRepo playlists, Database db, SettingsRepo settings, string appData, SyncLogRepo syncLog)
     {
         _context = context;
         _songs = songs;
@@ -29,24 +31,50 @@ public sealed class AndroidLanSync : ILanSync
         _db = db;
         _settings = settings;
         _appData = appData;
+        _syncLog = syncLog;
     }
 
     public bool RuleExists() => _settings.Get("lan_sync_enabled") == "1";
 
+    /// <summary>同步状态发生变化时通知（UI 线程刷新设置页状态）。</summary>
+    public event Action<bool, string>? SyncStateChanged;
+
     public bool TryEnable()
     {
-        // 发现 PC（几秒内广播），拿到 baseUrl；成功则整体同步一次并标记启用
-        var baseUrl = _client.DiscoverAsync().GetAwaiter().GetResult();
-        if (baseUrl is null)
+        // 后台异步执行（发现 + 同步），避免阻塞主线程导致 ANR；立即返回表示"已触发"
+        _ = Task.Run(async () =>
         {
-            return false; // 未发现 PC，设置页显示未启用
-        }
-        var ok = SyncOnce(baseUrl).GetAwaiter().GetResult();
-        if (ok)
-        {
-            _settings.Set("lan_sync_enabled", "1");
-        }
-        return ok;
+            try
+            {
+                var baseUrl = await _client.DiscoverAsync(4000);
+                if (baseUrl is null)
+                {
+                    _settings.Set("lan_sync_enabled", "0");
+                    _syncLog.Add("", "", null, "", "fail", "未发现电脑");
+                    SyncStateChanged?.Invoke(false, "未发现电脑，请确认电脑端已开启局域网同步");
+                    return;
+                }
+                // 拉取设备信息并持久化（设置页显示"已连接：名称(ip)"）
+                var peer = await _client.GetPeerInfoAsync(baseUrl);
+                if (peer is not null)
+                {
+                    _settings.Set("lan_peer", $"{peer.Name}（{peer.Ip}:{peer.Port}）");
+                }
+                var ok = await SyncOnce(baseUrl);
+                _settings.Set("lan_sync_enabled", ok ? "1" : "0");
+                _syncLog.Add(peer?.Name ?? "", peer?.Ip ?? "", peer?.Port, peer?.Platform ?? "PC", ok ? "success" : "fail",
+                    ok ? "同步完成" : "同步失败");
+                SyncStateChanged?.Invoke(ok,
+                    ok && peer is not null ? $"连接成功：{peer.Name}（{peer.Ip}:{peer.Port}），同步完成"
+                    : ok ? "同步完成：已与电脑互通" : "同步失败，请重试");
+            }
+            catch (Exception ex)
+            {
+                MusicPlayer.Core.Logging.Log.Error("LanSync enable", ex);
+                SyncStateChanged?.Invoke(false, "同步异常：" + ex.Message);
+            }
+        });
+        return true;
     }
 
     public bool TryDisable()

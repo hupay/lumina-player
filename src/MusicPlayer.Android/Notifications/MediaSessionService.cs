@@ -10,8 +10,8 @@ using AppType = MusicPlayer.App.App;
 namespace MusicPlayer.Android.Notifications;
 
 /// <summary>
-/// 前台媒体服务：通知栏媒体控制（上一首/播放暂停/下一首）+ 后台播放保活。
-/// 由播放器状态驱动：播放时置前台，暂停时降为普通通知，停止时自行结束。
+/// 常驻前台媒体服务：通知栏常驻（无论是否播放都显示，含播放控制）+ 后台播放保活。
+/// 由 <see cref="MediaSessionBridge"/> 在应用启动时启动；播放器状态变化时更新通知。
 /// </summary>
 [Service(Exported = false, ForegroundServiceType = ForegroundService.TypeMediaPlayback)]
 public class MediaSessionService : Service
@@ -48,10 +48,7 @@ public class MediaSessionService : Service
 
     public override StartCommandResult OnStartCommand(Intent? intent, StartCommandFlags flags, int startId)
     {
-        if (_player is not null)
-        {
-            UpdateNotification();
-        }
+        UpdateNotification(); // 每次启动/同步都刷新通知并置前台（常驻）
         return StartCommandResult.NotSticky;
     }
 
@@ -71,8 +68,13 @@ public class MediaSessionService : Service
 
     private void UpdateNotification()
     {
+        // 播放器未就绪时也给一个基础通知并置前台（满足 StartForegroundService 时限）
         if (_player is null || _session is null)
         {
+            StartForeground(NotificationId, new Notification.Builder(this, ChannelId)
+                .SetSmallIcon(Resource.Drawable.icon)
+                .SetContentTitle("MusicPlayer")
+                .Build());
             return;
         }
 
@@ -90,30 +92,14 @@ public class MediaSessionService : Service
         var builder = new Notification.Builder(this, ChannelId)
             .SetSmallIcon(Resource.Drawable.icon)
             .SetContentTitle(song?.DisplayTitle ?? "MusicPlayer")
-            .SetContentText(song?.DisplayArtist ?? "")
+            .SetContentText(song?.DisplayArtist ?? (state == PlayerState.Playing ? "正在播放" : "未在播放"))
             .SetVisibility(NotificationVisibility.Public)
             .SetContentIntent(OpenAppPendingIntent())
             .SetStyle(new Notification.MediaStyle()
                 .SetMediaSession(_session.SessionToken)
                 .SetShowActionsInCompactView(0, 1, 2));
 
-        var notification = builder.Build();
-
-        switch (state)
-        {
-            case PlayerState.Playing:
-                StartForeground(NotificationId, notification);
-                break;
-            case PlayerState.Paused:
-                StopForeground(false); // 保留通知，不置前台
-                var nm = (NotificationManager?)GetSystemService(NotificationService);
-                nm?.Notify(NotificationId, notification);
-                break;
-            default: // Stopped
-                StopForeground(true);
-                StopSelf();
-                break;
-        }
+        StartForeground(NotificationId, builder.Build()); // 常驻：无论是否播放都在通知栏
     }
 
     private PendingIntent OpenAppPendingIntent()

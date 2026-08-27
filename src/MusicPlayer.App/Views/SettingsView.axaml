@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:MusicPlayer.ViewModels"
+             xmlns:data="using:MusicPlayer.Core.Data"
              xmlns:app="using:MusicPlayer.App"
              x:Class="MusicPlayer.Views.SettingsView"
              x:Name="Root"
@@ -42,6 +43,8 @@
               <StackPanel Orientation="Horizontal" Spacing="10">
                 <Button Content="打开数据目录" Padding="10,5" Command="{Binding OpenDataFolderCommand}" />
                 <Button Content="打开封面目录" Padding="10,5" Command="{Binding OpenCoversFolderCommand}" />
+                <Button Content="打开日志目录" Padding="10,5" Command="{Binding OpenLogsCommand}"
+                        ToolTip.Tip="查看 app.log（仅记录 ERROR 级错误）" />
               </StackPanel>
               <TextBlock Text="{Binding CurrentDataDirectory, StringFormat='当前数据目录：{0}'}" FontSize="11"
                          Foreground="{DynamicResource MutedDimBrush}" TextWrapping="Wrap" />
@@ -161,8 +164,8 @@
                   BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1"
                   Padding="20">
             <StackPanel Spacing="12">
-              <TextBlock Text="局域网同步" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource CreamBrush}" />
-              <TextBlock Text="与手机在局域网内双向同步歌曲/歌单/统计/音乐文件。"
+              <TextBlock Text="局域网同步（电脑端）" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource CreamBrush}" />
+              <TextBlock Text="作为服务端与手机互通：歌曲/歌单/统计/音乐文件双向同步。开启后手机在同一 WiFi 下可自动发现本机并连接。"
                          FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
               <TextBlock Text="{Binding LanSyncStatus}" FontSize="12" Foreground="{DynamicResource ChampagneBrush}" />
               <StackPanel Orientation="Horizontal" Spacing="10">
@@ -176,8 +179,25 @@
                 <Button Content="关闭" Padding="12,5" IsVisible="{Binding HasLanEnabled}"
                         Command="{Binding DisableLanSyncCommand}" />
               </StackPanel>
-              <TextBlock Text="开启后手机即可连接本机进行同步。"
+              <TextBlock Text="首次开启会弹系统授权（UAC），同意后手机即可连接；拒绝后可再次开启。"
                          FontSize="11" Foreground="{DynamicResource MutedDimBrush}" TextWrapping="Wrap" />
+              <TextBlock Text="最近连接" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" Margin="0,6,0,0" />
+              <TextBlock Text="暂无连接记录" FontSize="11" Foreground="{DynamicResource MutedDimBrush}"
+                         IsVisible="{Binding HasSyncLogs, Converter={StaticResource InverseBool}}" />
+              <ItemsControl ItemsSource="{Binding LanSyncLogs}" IsVisible="{Binding HasSyncLogs}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="data:SyncLogEntry">
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="0,2">
+                      <TextBlock Grid.Column="0" Text="{Binding Msg}" FontSize="11"
+                                 Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Grid.Column="1" Text="{Binding PeerName}" FontSize="11"
+                                 Foreground="{DynamicResource ChampagneBrush}" />
+                      <TextBlock Grid.Column="2" Text="{Binding Time, StringFormat='MM-dd HH:mm'}" FontSize="11"
+                                 Foreground="{DynamicResource MutedDimBrush}" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
             </StackPanel>
           </Border>
 
@@ -346,8 +366,8 @@
                 BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1"
                 Padding="16">
           <StackPanel Spacing="12">
-            <TextBlock Text="局域网同步" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource CreamBrush}" />
-            <TextBlock Text="与手机在局域网内双向同步歌曲/歌单/统计/音乐文件。"
+            <TextBlock Text="局域网同步（手机端）" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource CreamBrush}" />
+            <TextBlock Text="与电脑在同一 WiFi 下双向同步：歌曲/歌单/统计/音乐文件。下载到本机的歌曲存「下载/MusicPlayer」。"
                        FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
             <TextBlock Text="{Binding LanSyncStatus}" FontSize="12" Foreground="{DynamicResource ChampagneBrush}" />
             <StackPanel Orientation="Horizontal" Spacing="10">
@@ -357,12 +377,26 @@
               <Button Theme="{StaticResource ChampagneButton}" Content="重新开启" Padding="12,5"
                       IsVisible="{Binding HasLanDeclined}"
                       Command="{Binding EnableLanSyncCommand}"
-                      ToolTip.Tip="上次授权被拒绝，可再次点击重新授权" />
+                      ToolTip.Tip="上次未发现电脑或失败，可再次点击重试" />
               <Button Content="关闭" Padding="12,5" IsVisible="{Binding HasLanEnabled}"
                       Command="{Binding DisableLanSyncCommand}" />
             </StackPanel>
-            <TextBlock Text="开启后手机即可连接本机进行同步。"
+            <TextBlock Text="请先确保电脑端已开启局域网同步；手机无需额外授权。"
                        FontSize="11" Foreground="{DynamicResource MutedDimBrush}" TextWrapping="Wrap" />
+            <ItemsControl ItemsSource="{Binding LanSyncLogs}" IsVisible="{Binding HasSyncLogs}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="data:SyncLogEntry">
+                  <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="0,2">
+                    <TextBlock Grid.Column="0" Text="{Binding Msg}" FontSize="11"
+                               Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="1" Text="{Binding PeerName}" FontSize="11"
+                               Foreground="{DynamicResource ChampagneBrush}" />
+                    <TextBlock Grid.Column="2" Text="{Binding Time, StringFormat='MM-dd HH:mm'}" FontSize="11"
+                               Foreground="{DynamicResource MutedDimBrush}" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
           </StackPanel>
         </Border>
 

@@ -26,4 +26,5 @@ public sealed record AppServices(
     StatsRecorder Stats,
     StatsRepo StatsQuery,
     BackupService Backup,
-    ILanSync Lan);
+    ILanSync Lan,
+    SyncLogRepo SyncLog);

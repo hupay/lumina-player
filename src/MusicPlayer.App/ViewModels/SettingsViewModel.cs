@@ -3,6 +3,7 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using MusicPlayer.Core.Data;
 
 namespace MusicPlayer.ViewModels;
 
@@ -259,6 +260,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     private void OpenCoversFolder() => OpenExplorer(Path.Combine(_services.DataFolder, "covers"));
 
+    [RelayCommand]
+    private void OpenLogs() => OpenExplorer(Path.Combine(_services.DataFolder, "logs"));
+
     // ============ 迁移数据目录（防 C 盘满） ============
     [RelayCommand]
     private async Task ChangeDataDirectoryAsync()
@@ -288,9 +292,17 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     // ============ 局域网同步（Windows 防火墙入站放行；绿色软件，UAC 拒绝可重试） ============
     private const int LanPort = 52301; // 与 Desktop LanSyncService.Port 一致
-    public string LanSyncStatus => LanRulePresent
-        ? $"已开启（端口 {LanPort}）"
-        : "未开启";
+
+    /// <summary>对端设备信息（Android 连接后存 lan_peer），用于展示"已连接：设备名"。PC 端显示已开启端口。</summary>
+    private string PeerInfo => _services.Settings.Get("lan_peer") ?? "";
+
+    public string LanSyncStatus => LanRulePresent && PeerInfo.Length > 0
+        ? $"已开启 · 已连接 {PeerInfo}"
+        : LanRulePresent
+            ? $"已开启（端口 {LanPort}，等待连接）"
+            : PeerInfo.Length > 0
+                ? $"已连接 {PeerInfo}"
+                : "未开启";
 
     private bool _lanRulePresent;
     public bool LanRulePresent
@@ -309,6 +321,21 @@ public sealed partial class SettingsViewModel : ObservableObject
     public bool HasLanEnabled => LanRulePresent;
     public bool HasLanDeclined => !LanRulePresent && LanDeclinedOnce;
 
+    /// <summary>最近局域网同步连接记录。</summary>
+    public ObservableCollection<SyncLogEntry> LanSyncLogs { get; } = [];
+
+    private void RefreshSyncLogs()
+    {
+        LanSyncLogs.Clear();
+        foreach (var l in _services.SyncLog.Recent(15))
+        {
+            LanSyncLogs.Add(l);
+        }
+        OnPropertyChanged(nameof(HasSyncLogs));
+    }
+
+    public bool HasSyncLogs => LanSyncLogs.Count > 0;
+
     [ObservableProperty] private bool _lanDeclinedOnce;
 
     [RelayCommand]
@@ -316,6 +343,8 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         LanRulePresent = _services.Lan.RuleExists();
         LanDeclinedOnce = _services.Settings.Get("lan_sync_declined") == "1";
+        OnPropertyChanged(nameof(LanSyncStatus));
+        RefreshSyncLogs();
     }
 
     [RelayCommand]
@@ -324,14 +353,19 @@ public sealed partial class SettingsViewModel : ObservableObject
         var ok = _services.Lan.TryEnable();
         if (ok)
         {
-            LanRulePresent = true;
             LanDeclinedOnce = false;
             _services.Settings.Set("lan_sync_declined", "0");
-            Status = "局域网同步已开启，手机可通过 UDP 广播发现本机";
+            // 部分平台（Android）同步在后台进行，点击后先显示"同步中"，稍后刷新真实状态
+            Status = "正在开启并同步…（未发现电脑会稍后提示）";
+            LanRulePresent = true;
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(3500);
+                await Dispatcher.UIThread.InvokeAsync(RefreshLanStatus);
+            });
         }
         else
         {
-            // 用户拒绝 UAC 或失败：记录，但不锁死，仍可再次点击重试
             LanDeclinedOnce = true;
             _services.Settings.Set("lan_sync_declined", "1");
             Status = "未授权（UAC 被拒绝）。可再次点击「开启局域网同步」重新授权";

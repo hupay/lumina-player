@@ -3,6 +3,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using MusicPlayer.Core.Data;
+using MusicPlayer.Core.Logging;
 using MusicPlayer.Core.Online;
 
 namespace MusicPlayer.Desktop.Services;
@@ -71,6 +72,18 @@ public sealed class LanSyncServer : IDisposable
 
     private async Task HandleClient(TcpClient client)
     {
+        try
+        {
+            await HandleClientInner(client);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("LanSync HandleClient", ex);
+        }
+    }
+
+    private async Task HandleClientInner(TcpClient client)
+    {
         using (client)
         using (var stream = client.GetStream())
         {
@@ -87,7 +100,8 @@ public sealed class LanSyncServer : IDisposable
             switch (path)
             {
                 case "hello":
-                    await WriteText(stream, 200, "musicplayer/1.0");
+                    await WriteBytes(stream, 200, "application/json",
+                        JsonSerializer.SerializeToUtf8Bytes(BuildPeerInfo(), LanJsonContext.Default.LanPeerInfo));
                     return;
                 case "manifest":
                     await WriteBytes(stream, 200, "application/json",
@@ -261,10 +275,20 @@ public sealed class LanSyncServer : IDisposable
         while (!ct.IsCancellationRequested && _udp is not null)
         {
             try { _udp.Send(msg, msg.Length, new IPEndPoint(IPAddress.Broadcast, 50232)); }
-            catch { }
+            catch (Exception ex) { Log.Error("LanSync Broadcast", ex); }
             try { await Task.Delay(3000, ct); } catch { break; }
         }
     }
+
+    /// <summary>构建设备信息（供对端展示"已连接：名称(ip)"）。</summary>
+    private LanPeerInfo BuildPeerInfo()
+        => new()
+        {
+            Name = Environment.MachineName,
+            Ip = GetLocalIpv4(),
+            Port = Port,
+            Platform = "PC"
+        };
 
     private static string GetLocalIpv4()
     {

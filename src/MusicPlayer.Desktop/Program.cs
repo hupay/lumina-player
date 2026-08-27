@@ -39,6 +39,7 @@ internal static partial class Program
         }
 
         SetAppUserModelId();
+        MusicPlayer.App.App.WireGlobalErrorLogging();
         return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }
 
@@ -89,6 +90,7 @@ internal static partial class Program
     {
         var appData = MusicPlayer.Core.Data.DataDirectoryStore.GetDataDir();
         Directory.CreateDirectory(appData);
+        MusicPlayer.Core.Logging.Log.Init(Path.Combine(appData, "logs"));
 
         var db = new Database(Path.Combine(appData, "musicplayer.db"));
         var settings = new SettingsRepo(db);
@@ -118,7 +120,8 @@ internal static partial class Program
         var statsQuery = new StatsRepo(songs, db);
         var backup = new BackupService(db, appData, songs, playlists);
         var lanSync = new LanSyncService(songs, playlists, covers, db, appData);
+        var syncLog = new SyncLogRepo(db);
 
-        return new AppServices(appData, db, songs, playlists, covers, directories, lyrics, settings, scanner, enrichment, controller, watcher, artistImages, stats, statsQuery, backup, lanSync);
+        return new AppServices(appData, db, songs, playlists, covers, directories, lyrics, settings, scanner, enrichment, controller, watcher, artistImages, stats, statsQuery, backup, lanSync, syncLog);
     }
 }

@@ -20,10 +20,16 @@ namespace MusicPlayer.Android;
 /// </summary>
 public static class AndroidComposition
 {
+    // 播放器进程级单例：Activity 重建（如唤醒/后台回收）时复用同一实例，
+    // 避免新建一个未加载的播放器导致"实际在播但按钮显示暂停、进度无效"。
+    private static PlayerController? _playerController;
+
     public static void Compose(global::Android.App.Application app)
     {
+        AppType.WireGlobalErrorLogging();
         var context = app.ApplicationContext;
         var appData = context.FilesDir!.AbsolutePath;
+        MusicPlayer.Core.Logging.Log.Init(Path.Combine(appData, "logs"));
 
         var db = new Database(Path.Combine(appData, "musicplayer.db"));
         var settings = new SettingsRepo(db);
@@ -47,19 +53,28 @@ public static class AndroidComposition
             songs, covers, lyrics);
         var artistImages = new ArtistImageService(itunes, rateLimiter, Path.Combine(appData, "artists"));
 
-        var player = new AndroidAudioPlayer(context);
-        var controller = new PlayerController(player);
-        MediaSessionBridge.Attach(context, controller); // 播放→前台媒体服务（通知栏控制 + 后台保活）
+        var controller = GetPlayer(context); // 播放器单例（Activity 重建复用，状态/进度延续）
         var watcher = new LibraryWatcher(scanner, directories);
         var stats = new StatsRecorder(db);
         var statsQuery = new StatsRepo(songs, db);
         var backup = new BackupService(db, appData, songs, playlists);
-        var lanSync = new AndroidLanSync(context, songs, playlists, db, settings, appData);
+        var lanSync = new AndroidLanSync(context, songs, playlists, db, settings, appData, new SyncLogRepo(db));
 
-        AppType.Services = new AppServices(appData, db, songs, playlists, covers, directories, lyrics, settings, scanner, enrichment, controller, watcher, artistImages, stats, statsQuery, backup, lanSync);
+        AppType.Services = new AppServices(appData, db, songs, playlists, covers, directories, lyrics, settings, scanner, enrichment, controller, watcher, artistImages, stats, statsQuery, backup, lanSync, new SyncLogRepo(db));
         AppType.IsMobile = true; // 视图按移动端紧凑布局渲染
+        MediaSessionBridge.Attach(context); // 常驻前台媒体服务（通知栏常驻 + 后台保活）；须在 Services 注入后启动
         AppType.PickFolder = SafPicker.PickFolderAsync;
         AppType.PickImage = SafPicker.PickImageAsync;
         AppType.ExitRequested = () => MainActivity.Current?.Finish();
+    }
+
+    private static PlayerController GetPlayer(global::Android.Content.Context context)
+    {
+        if (_playerController is null)
+        {
+            var player = new AndroidAudioPlayer(context);
+            _playerController = new PlayerController(player);
+        }
+        return _playerController;
     }
 }

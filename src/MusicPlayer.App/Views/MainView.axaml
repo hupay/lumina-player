@@ -67,8 +67,8 @@
               </Button>
 
               <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="0" VerticalAlignment="Center">
-                <!-- 上一首：矢量 skip 图标（跨平台一致，无 emoji 格式差） -->
-                <Button Theme="{StaticResource IconButton}" Width="40" Height="40"
+                <!-- 上一首：矢量 skip 图标，与播放键同高对齐 -->
+                <Button Theme="{StaticResource IconButton}" Width="40" Height="44"
                         Command="{Binding PlayerBar.PreviousCommand}">
                   <Path Data="M7,3 H11 V21 H7 Z M22,3 L9,12 L22,21 Z"
                         Fill="{DynamicResource CreamBrush}" Stretch="Uniform" Margin="8" />
@@ -76,24 +76,24 @@
                 <Button Theme="{StaticResource PlayButton}" Width="44" Height="44" CornerRadius="22"
                         Command="{Binding PlayerBar.TogglePlayPauseCommand}">
                   <Grid Width="18" Height="18">
-                    <Path Data="M6,3 L19,11 L6,19 Z" Fill="#16161A"
+                    <Path Data="M8,4 L20,12 L8,20 Z" Fill="#16161A" Stretch="Uniform"
                           IsVisible="{Binding PlayerBar.IsPlaying, Converter={StaticResource InverseBool}}" />
-                    <StackPanel Orientation="Horizontal" Spacing="3"
+                    <StackPanel Orientation="Horizontal" Spacing="4"
                                 IsVisible="{Binding PlayerBar.IsPlaying}"
                                 HorizontalAlignment="Center" VerticalAlignment="Center">
-                      <Border Width="4" Height="13" CornerRadius="1.5" Background="#16161A" />
-                      <Border Width="4" Height="13" CornerRadius="1.5" Background="#16161A" />
+                      <Border Width="5" Height="12" CornerRadius="1.5" Background="#16161A" />
+                      <Border Width="5" Height="12" CornerRadius="1.5" Background="#16161A" />
                     </StackPanel>
                   </Grid>
                 </Button>
                 <!-- 下一首 -->
-                <Button Theme="{StaticResource IconButton}" Width="40" Height="40"
+                <Button Theme="{StaticResource IconButton}" Width="40" Height="44"
                         Command="{Binding PlayerBar.NextCommand}">
                   <Path Data="M17,3 H13 V21 H17 Z M2,3 L15,12 L2,21 Z"
                         Fill="{DynamicResource CreamBrush}" Stretch="Uniform" Margin="8" />
                 </Button>
                 <!-- 随机/循环切换：矢量 Material 图标，激活时金色 -->
-                <Button Theme="{StaticResource IconButton}" Width="40" Height="40"
+                <Button Theme="{StaticResource IconButton}" Width="40" Height="44"
                         Command="{Binding PlayerBar.CyclePlayModeCommand}"
                         ToolTip.Tip="{Binding PlayerBar.PlayModeText}">
                   <Path Data="{Binding PlayerBar.PlayModePath}" Stretch="Uniform" Margin="7"

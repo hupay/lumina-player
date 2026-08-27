@@ -155,6 +155,16 @@ public sealed class Database
           launch_at TEXT NOT NULL,
           type TEXT NOT NULL DEFAULT 'start'   -- start=启动, close=关闭
         );
+        CREATE TABLE IF NOT EXISTS sync_log(
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          started_at TEXT NOT NULL,
+          peer_name TEXT,
+          peer_ip TEXT,
+          peer_port INTEGER,
+          peer_platform TEXT,
+          result TEXT NOT NULL,    -- success | fail
+          msg TEXT
+        );
         CREATE TABLE IF NOT EXISTS playlists(
           id INTEGER PRIMARY KEY AUTOINCREMENT,
           name TEXT NOT NULL,

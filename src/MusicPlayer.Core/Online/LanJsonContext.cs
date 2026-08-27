@@ -3,6 +3,15 @@ using System.Text.Json.Serialization;
 namespace MusicPlayer.Core.Online;
 
 // 局域网同步 DTO（Web API / 对端交换用）
+/// <summary>对端设备信息（/hello 或发现后获取，展示"已连接：名称(ip)"）。</summary>
+public sealed class LanPeerInfo
+{
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("ip")] public string Ip { get; set; } = "";
+    [JsonPropertyName("port")] public int Port { get; set; }
+    [JsonPropertyName("platform")] public string Platform { get; set; } = "PC";
+}
+
 public sealed class LanSongDto
 {
     [JsonPropertyName("audioKey")] public string AudioKey { get; set; } = "";
@@ -47,4 +56,5 @@ public sealed class LanMergeResult
 [JsonSerializable(typeof(LanManifestDto))]
 [JsonSerializable(typeof(LanMergeResult))]
 [JsonSerializable(typeof(LanSongDto))]
+[JsonSerializable(typeof(LanPeerInfo))]
 public sealed partial class LanJsonContext : JsonSerializerContext;

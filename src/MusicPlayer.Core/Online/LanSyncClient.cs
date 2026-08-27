@@ -58,6 +58,20 @@ public sealed class LanSyncClient
         return null;
     }
 
+    /// <summary>获取对端设备信息（名称/IP/端口/平台），用于展示"已连接：设备名(ip)"。</summary>
+    public async Task<LanPeerInfo?> GetPeerInfoAsync(string baseUrl, CancellationToken ct = default)
+    {
+        try
+        {
+            var bytes = await _http.GetByteArrayAsync($"{baseUrl}/hello", ct);
+            return JsonSerializer.Deserialize(bytes, LanJsonContext.Default.LanPeerInfo);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     /// <summary>拉取 PC 清单。</summary>
     public async Task<LanManifestDto?> GetManifestAsync(string baseUrl, CancellationToken ct = default)
     {

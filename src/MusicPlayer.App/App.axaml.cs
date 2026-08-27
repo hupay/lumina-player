@@ -2,6 +2,8 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Threading;
+using MusicPlayer.Core.Logging;
 using MusicPlayer.ViewModels;
 using MusicPlayer.Views;
 
@@ -11,6 +13,23 @@ public partial class App : Application
 {
     /// <summary>由 Desktop 组合根注入的服务（Avalonia 以无参构造 App，故用静态承载）。</summary>
     public static AppServices? Services { get; set; }
+
+    /// <summary>全局未处理异常 → ERROR 日志（每个平台调用一次）。</summary>
+    public static void WireGlobalErrorLogging()
+    {
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            Log.Error("UnhandledDomainException", e.ExceptionObject as Exception);
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            Log.Error("UnobservedTaskException", e.Exception);
+            e.SetObserved();
+        };
+        Dispatcher.UIThread.UnhandledException += (_, e) =>
+        {
+            Log.Error("UnhandledDispatcherException", e.Exception);
+            e.Handled = true;
+        };
+    }
 
     /// <summary>平台特有接线（托盘/媒体键等），由 Desktop 头注入，在窗口创建后调用。</summary>
     public static Action<IClassicDesktopStyleApplicationLifetime>? PlatformSetup { get; set; }

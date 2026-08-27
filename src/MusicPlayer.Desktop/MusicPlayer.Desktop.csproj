@@ -13,6 +13,9 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
     <EnableAotAnalyzer>true</EnableAotAnalyzer>
+    <!-- Release 不生成 PDB，减小发布体积 -->
+    <DebugType Condition="'$(Configuration)'=='Release'">None</DebugType>
+    <DebugSymbols Condition="'$(Configuration)'=='Release'">false</DebugSymbols>
     <ApplicationIcon>..\MusicPlayer.App\Assets\music.ico</ApplicationIcon>
     <AssemblyTitle>MusicPlayer</AssemblyTitle>
     <Product>MusicPlayer</Product>
