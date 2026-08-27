@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using MusicPlayer.Core.Data;
+using MusicPlayer.Core.Online;
 
 namespace MusicPlayer.Desktop.Services;
 /// <summary>
@@ -10,9 +11,24 @@ namespace MusicPlayer.Desktop.Services;
 public sealed class LanSyncService : ILanSync
 {
     private const string RuleName = "MusicPlayerLanSync";
-    public const int Port = 52301;
+    public const int Port = LanSyncProtocol.WebPort;
 
     private readonly LanSyncServer _server;
+
+    /// <summary>服务端当前/最近连过的手机描述，供设置页"已连接"展示（空表示暂无客户端）。</summary>
+    public string PeerSummary
+    {
+        get
+        {
+            var ips = _server.ConnectedClientIps;
+            return ips.Count switch
+            {
+                0 => "",
+                1 => $"1 台手机（{ips[0]}）",
+                _ => $"{ips.Count} 台手机"
+            };
+        }
+    }
 
     public LanSyncService(SongRepo songs, PlaylistRepo playlists, CoverRepo covers, Database db, string dataDir)
     {
@@ -50,9 +66,16 @@ public sealed class LanSyncService : ILanSync
         }
     }
 
-    /// <summary>尝试添加入站规则（提权弹 UAC）。返回 true=已放行；false=被用户拒绝或失败。</summary>
-    public bool TryEnable()
+    /// <summary>尝试添加入站规则并启动服务。规则已存在则不重复弹 UAC；返回 true=已放行。PC 为服务端，无需扫描网段，忽略 allowScan。</summary>
+    public bool TryEnable(bool allowScan = false)
     {
+        // 规则已放行：直接启动服务，不再弹 UAC（避免每次开启都授权）
+        if (RuleExists())
+        {
+            _server.Start();
+            return true;
+        }
+
         var psi = new ProcessStartInfo(
             "netsh",
             $"advfirewall firewall add rule name=\"{RuleName}\" dir=in action=allow protocol=TCP localport={Port} program=\"{Environment.ProcessPath}\"")

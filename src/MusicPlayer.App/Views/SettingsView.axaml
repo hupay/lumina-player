@@ -383,6 +383,24 @@
             </StackPanel>
             <TextBlock Text="请先确保电脑端已开启局域网同步；手机无需额外授权。"
                        FontSize="11" Foreground="{DynamicResource MutedDimBrush}" TextWrapping="Wrap" />
+            <StackPanel Spacing="8">
+              <Button Content="扫描连接（广播不可达时）" Padding="12,5"
+                      Command="{Binding RequestScanCommand}"
+                      ToolTip.Tip="电脑与手机在同一 WiFi 但自动发现失败（AP/客户端隔离）时，扫描本网段主动查找" />
+              <Border Background="{DynamicResource InkRaisedBrush}" CornerRadius="8"
+                      BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1"
+                      Padding="12" IsVisible="{Binding IsConfirmScan}">
+                <StackPanel Spacing="8">
+                  <TextBlock Text="将扫描本网段（254 台主机）查找电脑，耗时应为几秒。是否继续？"
+                             FontSize="11" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Theme="{StaticResource ChampagneButton}" Content="扫描" Padding="10,4"
+                            Command="{Binding ConfirmScanCommand}" />
+                    <Button Content="取消" Padding="10,4" Command="{Binding CancelScanCommand}" />
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+            </StackPanel>
             <ItemsControl ItemsSource="{Binding LanSyncLogs}" IsVisible="{Binding HasSyncLogs}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="data:SyncLogEntry">

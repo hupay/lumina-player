@@ -36,22 +36,30 @@ public sealed class AndroidLanSync : ILanSync
 
     public bool RuleExists() => _settings.Get("lan_sync_enabled") == "1";
 
+    /// <summary>对端描述：所连的电脑（设置页"已连接"）。空表示本次尚未连接成功。</summary>
+    public string PeerSummary => _settings.Get("lan_peer") ?? "";
+
     /// <summary>同步状态发生变化时通知（UI 线程刷新设置页状态）。</summary>
     public event Action<bool, string>? SyncStateChanged;
 
-    public bool TryEnable()
+    public bool TryEnable(bool allowScan = false)
     {
         // 后台异步执行（发现 + 同步），避免阻塞主线程导致 ANR；立即返回表示"已触发"
         _ = Task.Run(async () =>
         {
             try
             {
-                var baseUrl = await _client.DiscoverAsync(4000);
+                var baseUrl = await _client.DiscoverAsync(4000, allowScan);
                 if (baseUrl is null)
                 {
                     _settings.Set("lan_sync_enabled", "0");
-                    _syncLog.Add("", "", null, "", "fail", "未发现电脑");
-                    SyncStateChanged?.Invoke(false, "未发现电脑，请确认电脑端已开启局域网同步");
+                    var msg = allowScan
+                        ? "扫描本网段未发现电脑"
+                        : "未发现电脑（广播不可达）";
+                    _syncLog.Add("", "", null, "", "fail", msg);
+                    SyncStateChanged?.Invoke(false, allowScan
+                        ? "扫描后仍未发现电脑：请确认电脑已开启同步且与本机处同一 WiFi"
+                        : "未发现电脑：请先确认电脑端已开启局域网同步并连同一 WiFi；仍失败可能是 AP/客户端隔离阻挡广播，可点「扫描连接」");
                     return;
                 }
                 // 拉取设备信息并持久化（设置页显示"已连接：名称(ip)"）

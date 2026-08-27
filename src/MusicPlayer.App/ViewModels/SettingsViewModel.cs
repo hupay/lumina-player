@@ -4,6 +4,7 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MusicPlayer.Core.Data;
+using MusicPlayer.Core.Online;
 
 namespace MusicPlayer.ViewModels;
 
@@ -291,18 +292,20 @@ public sealed partial class SettingsViewModel : ObservableObject
     public string AboutLicense => "许可：MIT License © 2026 流沙（公众号：编程之悟）";
 
     // ============ 局域网同步（Windows 防火墙入站放行；绿色软件，UAC 拒绝可重试） ============
-    private const int LanPort = 52301; // 与 Desktop LanSyncService.Port 一致
+    private const int LanPort = LanSyncProtocol.WebPort; // 与 Desktop LanSyncServer.Port 一致
 
-    /// <summary>对端设备信息（Android 连接后存 lan_peer），用于展示"已连接：设备名"。PC 端显示已开启端口。</summary>
-    private string PeerInfo => _services.Settings.Get("lan_peer") ?? "";
-
-    public string LanSyncStatus => LanRulePresent && PeerInfo.Length > 0
-        ? $"已开启 · 已连接 {PeerInfo}"
-        : LanRulePresent
-            ? $"已开启（端口 {LanPort}，等待连接）"
-            : PeerInfo.Length > 0
-                ? $"已连接 {PeerInfo}"
-                : "未开启";
+    public string LanSyncStatus
+    {
+        get
+        {
+            // PeerSummary：Windows=已连接的手机；Android=所连的电脑
+            var peer = _services.Lan.PeerSummary;
+            if (LanRulePresent && peer.Length > 0) return $"已开启 · 已连接 {peer}";
+            if (LanRulePresent) return $"已开启（端口 {LanPort}，等待连接）";
+            if (peer.Length > 0) return $"已连接 {peer}";
+            return "未开启";
+        }
+    }
 
     private bool _lanRulePresent;
     public bool LanRulePresent
@@ -348,21 +351,22 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void EnableLanSync()
+    private void EnableLanSync() => RunEnable(scan: false);
+
+    /// <summary>执行开启（scan=广播不可达时是否主动扫描本网段；仅由「扫描连接」二次确认后传入 true）。</summary>
+    private void RunEnable(bool scan)
     {
-        var ok = _services.Lan.TryEnable();
+        var ok = _services.Lan.TryEnable(scan);
         if (ok)
         {
             LanDeclinedOnce = false;
             _services.Settings.Set("lan_sync_declined", "0");
-            // 部分平台（Android）同步在后台进行，点击后先显示"同步中"，稍后刷新真实状态
-            Status = "正在开启并同步…（未发现电脑会稍后提示）";
             LanRulePresent = true;
-            _ = Task.Run(async () =>
-            {
-                await Task.Delay(3500);
-                await Dispatcher.UIThread.InvokeAsync(RefreshLanStatus);
-            });
+            Status = MusicPlayer.App.App.IsMobile
+                ? (scan ? "已开启，正在扫描本网段并连接…" : "已开启，正在连接电脑…")
+                : $"已开启（端口 {LanPort}，手机可发现连接）";
+            // 开启期间周期刷新状态：手机/客户端连上后，PC 的"已连接 N 台手机"能实时更新
+            _ = RefreshLanStatusLoop();
         }
         else
         {
@@ -372,6 +376,33 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
         OnPropertyChanged(nameof(HasLanDeclined));
     }
+
+    /// <summary>开启局域网同步期间周期刷新状态（停止条件：关闭同步）。不跑 netsh，仅刷新展示。</summary>
+    private async Task RefreshLanStatusLoop()
+    {
+        while (LanRulePresent)
+        {
+            await Task.Delay(5000);
+            if (!LanRulePresent) break;
+            await Dispatcher.UIThread.InvokeAsync(() => OnPropertyChanged(nameof(LanSyncStatus)));
+        }
+    }
+
+    // ============ 扫描连接（广播不可达时的手动回退；扫网段需用户确认） ============
+    [ObservableProperty] private bool _isConfirmScan;
+
+    [RelayCommand]
+    private void RequestScan() => IsConfirmScan = true;
+
+    [RelayCommand]
+    private void ConfirmScan()
+    {
+        IsConfirmScan = false;
+        RunEnable(scan: true);
+    }
+
+    [RelayCommand]
+    private void CancelScan() => IsConfirmScan = false;
 
     [RelayCommand]
     private void DisableLanSync()

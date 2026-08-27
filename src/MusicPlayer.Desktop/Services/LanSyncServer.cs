@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -15,13 +16,16 @@ namespace MusicPlayer.Desktop.Services;
 /// </summary>
 public sealed class LanSyncServer : IDisposable
 {
-    public const int Port = 52301;
+    public const int Port = LanSyncProtocol.WebPort;
 
     private readonly SongRepo _songs;
     private readonly PlaylistRepo _playlists;
     private readonly CoverRepo _covers;
     private readonly Database _db;
     private readonly string _dataDir;
+
+    /// <summary>最近连过的客户端（IP → 最后心跳）；仅用于展示"已连接 N 台手机"。</summary>
+    private readonly ConcurrentDictionary<string, DateTime> _clients = new();
 
     private TcpListener? _listener;
     private CancellationTokenSource? _cts;
@@ -37,6 +41,12 @@ public sealed class LanSyncServer : IDisposable
     }
 
     public bool Running => _listener is not null;
+
+    /// <summary>本次应用会话内连过的客户端数量（用于设置页"已连接 N 台手机"）。</summary>
+    public int ConnectedClientCount => _clients.Count;
+
+    /// <summary>连过的客户端 IP 列表（展示用）。</summary>
+    public IReadOnlyList<string> ConnectedClientIps => _clients.Keys.ToList();
 
     public void Start()
     {
@@ -87,6 +97,12 @@ public sealed class LanSyncServer : IDisposable
         using (client)
         using (var stream = client.GetStream())
         {
+            // 记录连上来的客户端（IP 级），供设置页展示"已连接 N 台手机"
+            if (client.Client.RemoteEndPoint is IPEndPoint ep)
+            {
+                _clients[ep.Address.ToString()] = DateTime.UtcNow;
+            }
+
             var req = await ReadRequest(stream);
             if (req is null) return;
 
@@ -271,10 +287,10 @@ public sealed class LanSyncServer : IDisposable
     private async Task BroadcastLoop(CancellationToken ct)
     {
         var localIp = GetLocalIpv4();
-        var msg = Encoding.UTF8.GetBytes($"MusicPlayer@{localIp}:{Port}");
+        var msg = Encoding.UTF8.GetBytes($"{LanSyncProtocol.BroadcastPrefix}{localIp}:{Port}");
         while (!ct.IsCancellationRequested && _udp is not null)
         {
-            try { _udp.Send(msg, msg.Length, new IPEndPoint(IPAddress.Broadcast, 50232)); }
+            try { _udp.Send(msg, msg.Length, new IPEndPoint(IPAddress.Broadcast, LanSyncProtocol.DiscoverPort)); }
             catch (Exception ex) { Log.Error("LanSync Broadcast", ex); }
             try { await Task.Delay(3000, ct); } catch { break; }
         }

@@ -14,7 +14,7 @@ public sealed record SyncSummary(int Downloaded, int Uploaded, int Duplicate);
 /// </summary>
 public sealed class LanSyncClient
 {
-    public const int DiscoverPort = 50232;
+    public const int DiscoverPort = LanSyncProtocol.DiscoverPort;
 
     private readonly HttpClient _http;
 
@@ -25,36 +25,105 @@ public sealed class LanSyncClient
             ? new HttpClient { Timeout = TimeSpan.FromSeconds(60) }
             : new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(60) };
 
-    /// <summary>发现 PC：监听 UDP 广播（50232），收到 "MusicPlayer@ip:port" 即返回 baseUrl。</summary>
-    public async Task<string?> DiscoverAsync(int timeoutMs = 3000, CancellationToken ct = default)
+    /// <summary>
+    /// 发现 PC：默认只监听 UDP 广播（被动、不主动探测，无弹窗）；
+    /// 广播不可达且 <paramref name="allowScan"/> 为 true 时才回退子网扫描（主动扫网段需用户确认后由 UI 决定）。
+    /// </summary>
+    public async Task<string?> DiscoverAsync(int timeoutMs = 3000, bool allowScan = false, CancellationToken ct = default)
+    {
+        // 1) 先试 UDP 广播发现（同网段广播可达时最快）
+        var fromBroadcast = await DiscoverByBroadcastAsync(Math.Min(timeoutMs, 1500), ct);
+        if (fromBroadcast is not null) return fromBroadcast;
+
+        // 2) 广播不可达 → 仅当用户明确允许扫描时才主动扫网段，否则不静默打扰/挨扫
+        return allowScan ? await DiscoverByScanAsync(timeoutMs, ct) : null;
+    }
+
+    private static async Task<string?> DiscoverByBroadcastAsync(int timeoutMs, CancellationToken ct)
     {
         using var udp = new UdpClient();
         udp.Client.Bind(new IPEndPoint(IPAddress.Any, DiscoverPort));
         var end = DateTime.UtcNow.AddMilliseconds(timeoutMs);
         while (DateTime.UtcNow < end)
         {
-            var remaining = (int)(end - DateTime.UtcNow).TotalMilliseconds;
-            if (remaining <= 0) break;
             var token = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            token.CancelAfter(remaining);
+            token.CancelAfter((int)(end - DateTime.UtcNow).TotalMilliseconds + 1);
             try
             {
                 var result = await udp.ReceiveAsync(token.Token);
                 var msg = Encoding.UTF8.GetString(result.Buffer);
-                if (msg.StartsWith("MusicPlayer@"))
+                if (msg.StartsWith(LanSyncProtocol.BroadcastPrefix))
                 {
-                    var hostport = msg["MusicPlayer@".Length..];
+                    var hostport = msg[LanSyncProtocol.BroadcastPrefix.Length..];
                     if (hostport.Split(':') is [var ip, var port] && int.TryParse(port, out var p))
                     {
                         return $"http://{ip}:{p}";
                     }
                 }
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) { break; }
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// 主动扫描本机 IPv4 所在 /24（254 台）找 PC /hello，响应即返回（并发扫描，快速）。
+    /// 属于"扫网段"，需用户确认后由 UI 调用（勿静默触发）。
+    /// </summary>
+    public async Task<string?> DiscoverByScanAsync(int timeoutMs, CancellationToken ct = default)
+    {
+        var prefix = LocalPrefix();
+        if (prefix is null) return null;
+
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(timeoutMs);
+        var http = new HttpClient { Timeout = TimeSpan.FromMilliseconds(400) };
+
+        var tasks = new List<Task<string?>>();
+        for (var i = 1; i <= 254; i++)
+        {
+            var ip = $"{prefix}.{i}";
+            tasks.Add(Task.Run(async () =>
             {
-                break; // 超时
+                try
+                {
+                    using var resp = await http.GetAsync($"http://{ip}:{LanSyncProtocol.WebPort}/hello", cts.Token);
+                    if (resp.IsSuccessStatusCode)
+                    {
+                        return $"http://{ip}:{LanSyncProtocol.WebPort}";
+                    }
+                }
+                catch { }
+                return null;
+            }, cts.Token));
+        }
+
+        // 任一命中即返回
+        while (tasks.Count > 0)
+        {
+            var done = await Task.WhenAny(tasks);
+            tasks.Remove(done);
+            var r = await done;
+            if (r is not null) return r;
+        }
+        return null;
+    }
+
+    /// <summary>本机 IPv4 所在 /24 前缀；拿不到则 null。</summary>
+    private static string? LocalPrefix()
+    {
+        try
+        {
+            foreach (var addr in Dns.GetHostAddresses(Dns.GetHostName()))
+            {
+                if (addr.AddressFamily == AddressFamily.InterNetwork)
+                {
+                    var parts = addr.ToString().Split('.');
+                    return $"{parts[0]}.{parts[1]}.{parts[2]}";
+                }
             }
         }
+        catch { }
         return null;
     }
 
