@@ -1,11 +1,17 @@
 using Android.App;
 using Android.Content;
 using Android.Content.PM;
+using Android.Graphics;
 using Android.Media;
 using Android.Media.Session;
 using Android.OS;
+using MusicPlayer.Core.Models;
 using MusicPlayer.Core.Playback;
 using AppType = MusicPlayer.App.App;
+
+// .NET for Android 对 MediaStyle/MediaMetadata/PlaybackState 等 Builder 的流式方法
+// 标注为可空返回，导致链式调用产生 CS8602/CS8603 空引用误报；本类所有解引用均带空值守卫。
+#pragma warning disable CS8602, CS8603
 
 namespace MusicPlayer.Android.Notifications;
 
@@ -20,8 +26,15 @@ public class MediaSessionService : Service
     public const string ActionSync = "com.musicplayer.app.SYNC";
     private const int NotificationId = 1001;
 
+    /// <summary>播放位置上报节流：SystemUI 按 playbackSpeed 外推，无需逐帧推送。</summary>
+    private static readonly TimeSpan PositionThrottle = TimeSpan.FromMilliseconds(500);
+
     private PlayerController? _player;
     private MediaSession? _session;
+    private Bitmap? _artwork;
+    private long _artworkSongId = -1;
+    private long _lastPositionMs = -1;
+    private DateTime _lastPositionAt = DateTime.MinValue;
 
     public override void OnCreate()
     {
@@ -42,6 +55,7 @@ public class MediaSessionService : Service
 
         _player.CurrentSongChanged += OnPlayerChanged;
         _player.StateChanged += OnPlayerChanged;
+        _player.PositionChanged += OnPositionChanged; // 实时进度 → 通知栏时间轨道
     }
 
     public override IBinder? OnBind(Intent? intent) => null; // 仅启动（started service），不绑定
@@ -58,13 +72,31 @@ public class MediaSessionService : Service
         {
             _player.CurrentSongChanged -= OnPlayerChanged;
             _player.StateChanged -= OnPlayerChanged;
+            _player.PositionChanged -= OnPositionChanged;
         }
+        _artwork?.Recycle();
+        _artwork = null;
         _session?.Release();
         _session = null;
         base.OnDestroy();
     }
 
     private void OnPlayerChanged(object? sender, EventArgs e) => UpdateNotification();
+
+    private void OnPositionChanged(object? sender, PositionChangedEventArgs e)
+    {
+        // 播放中每 250ms 轮询一次；节流后仅推 PlaybackState（线程安全 IPC），不重建通知。
+        if (_session is null || _player is null) return;
+        var player = _player;
+        var session = _session;
+        var now = DateTime.UtcNow;
+        if (now - _lastPositionAt < PositionThrottle) return;
+        var pos = (long)player.Position.TotalMilliseconds;
+        if (pos == _lastPositionMs) return; // 暂停/未播放：位置未变，跳过
+        _lastPositionAt = now;
+        _lastPositionMs = pos;
+        session.SetPlaybackState(BuildPlaybackState(player, pos));
+    }
 
     private void UpdateNotification()
     {
@@ -78,16 +110,18 @@ public class MediaSessionService : Service
             return;
         }
 
-        var song = _player.CurrentSong;
-        var state = _player.State;
+        var player = _player;
+        var session = _session;
+        var song = player.CurrentSong;
+        var state = player.State;
+
+        // 同步会话元数据（标题/歌手/专辑/时长/封面）——通知栏时间轨道的总时长取自 metadata
+        SetSessionMetadata(session, player, song);
 
         // 同步会话播放状态（锁屏/通知栏据此渲染）
-        var pbState = new PlaybackState.Builder()
-            .SetActions(PlaybackState.ActionPlayPause | PlaybackState.ActionSkipToNext
-                        | PlaybackState.ActionSkipToPrevious | PlaybackState.ActionSeekTo)
-            .SetState(ToCompatState(state), (long)_player.Position.TotalMilliseconds, 1f)
-            .Build();
-        _session.SetPlaybackState(pbState);
+        _lastPositionMs = (long)player.Position.TotalMilliseconds;
+        _lastPositionAt = DateTime.UtcNow;
+        session.SetPlaybackState(BuildPlaybackState(player, _lastPositionMs));
 
         var builder = new Notification.Builder(this, ChannelId)
             .SetSmallIcon(Resource.Drawable.icon)
@@ -96,15 +130,74 @@ public class MediaSessionService : Service
             .SetVisibility(NotificationVisibility.Public)
             .SetContentIntent(OpenAppPendingIntent())
             .SetStyle(new Notification.MediaStyle()
-                .SetMediaSession(_session.SessionToken)
+                .SetMediaSession(session.SessionToken)
                 .SetShowActionsInCompactView(0, 1, 2));
 
         StartForeground(NotificationId, builder.Build()); // 常驻：无论是否播放都在通知栏
     }
 
+    private void SetSessionMetadata(MediaSession session, PlayerController player, Song? song)
+    {
+        if (song is null)
+        {
+            session.SetMetadata(new MediaMetadata.Builder().Build());
+            return;
+        }
+
+        var builder = new MediaMetadata.Builder()
+            .PutString(MediaMetadata.MetadataKeyTitle, song.DisplayTitle)
+            .PutString(MediaMetadata.MetadataKeyArtist, song.DisplayArtist)
+            .PutString(MediaMetadata.MetadataKeyAlbum, song.DisplayAlbum)
+            .PutLong(MediaMetadata.MetadataKeyDuration, (long)player.Duration.TotalMilliseconds);
+
+        // 封面文件随歌曲 id 缓存解码；换歌才重新解码并回收旧位图
+        if (song.Id != _artworkSongId)
+        {
+            _artworkSongId = song.Id;
+            var coverPath = AppType.Services?.Covers.Get(song.Id);
+            var decoded = coverPath is null ? null : DecodeScaled(coverPath, 512);
+            _artwork?.Recycle();
+            _artwork = decoded;
+        }
+        if (_artwork is not null)
+        {
+            builder.PutBitmap(MediaMetadata.MetadataKeyAlbumArt, _artwork);
+        }
+
+        session.SetMetadata(builder.Build());
+    }
+
+    /// <summary>按最长边缩放解码封面，避免整图解码占用过多内存。</summary>
+    private static Bitmap? DecodeScaled(string path, int maxDim)
+    {
+        var bounds = new BitmapFactory.Options { InJustDecodeBounds = true };
+        BitmapFactory.DecodeFile(path, bounds);
+        if (bounds.OutWidth <= 0 || bounds.OutHeight <= 0)
+        {
+            return null;
+        }
+        var sample = 1;
+        while (Math.Max(bounds.OutWidth / sample, bounds.OutHeight / sample) > maxDim)
+        {
+            sample *= 2;
+        }
+        return BitmapFactory.DecodeFile(path, new BitmapFactory.Options { InSampleSize = sample });
+    }
+
+    private PlaybackState BuildPlaybackState(PlayerController player, long positionMs)
+    {
+        // 播放中 speed=1 供 SystemUI 在两次上报之间外推；暂停/停止 speed=0 防止位置漂移
+        var speed = player.State == PlayerState.Playing ? 1f : 0f;
+        return new PlaybackState.Builder()
+            .SetActions(PlaybackState.ActionPlayPause | PlaybackState.ActionSkipToNext
+                        | PlaybackState.ActionSkipToPrevious | PlaybackState.ActionSeekTo)
+            .SetState(ToCompatState(player.State), positionMs, speed)
+            .Build();
+    }
+
     private PendingIntent OpenAppPendingIntent()
         => PendingIntent.GetActivity(this, 0, new Intent(this, typeof(MainActivity)),
-            PendingIntentFlags.UpdateCurrent | PendingIntentFlags.Immutable);
+            PendingIntentFlags.UpdateCurrent | PendingIntentFlags.Immutable)!;
 
     private static PlaybackStateCode ToCompatState(PlayerState state) => state switch
     {
