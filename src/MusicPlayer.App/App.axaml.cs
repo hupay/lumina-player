@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using MusicPlayer.ViewModels;
 using MusicPlayer.Views;
 
 namespace MusicPlayer.App;
@@ -25,6 +26,9 @@ public partial class App : Application
         {
             desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
             desktop.MainWindow = new MainWindow();
+            // 退出时保底保存播放历史（位置/队列/播放模式）
+            desktop.Exit += (_, _) =>
+                (desktop.MainWindow?.DataContext as MainViewModel)?.SavePlaybackStateNow();
             PlatformSetup?.Invoke(desktop);
         }
 

@@ -4,34 +4,42 @@ using Avalonia.Media.Imaging;
 
 namespace MusicPlayer.ViewModels;
 
-/// <summary>把歌单前几首歌曲的封面拼成 2×2 拼图作为歌单封面。</summary>
+/// <summary>
+/// 把歌单前 4 首歌曲封面拼成固定 2×2 拼图（类似微信群头像）：
+/// 第 1~4 首各占一格，无封面的格用默认占位色填充。
+/// </summary>
 public static class PlaylistCover
 {
+    private const int Size = 168;
+    private static readonly IBrush Placeholder = new SolidColorBrush(Color.Parse("#26262C"));
+    private static readonly IBrush BorderBrush = new SolidColorBrush(Color.Parse("#2C2C33"));
+
+    /// <param name="coverPaths">前 4 首歌的封面路径数组，允许 null（用占位格）。</param>
     public static Bitmap? Create(IReadOnlyList<string?> coverPaths)
     {
-        var covers = coverPaths.Where(p => p is not null).Take(4).ToList();
-        if (covers.Count == 0)
-        {
-            return null;
-        }
-
-        const int size = 168;
-        var cols = covers.Count == 1 ? 1 : 2;
-        var rows = covers.Count <= 2 ? 1 : 2;
-
-        var bitmap = new RenderTargetBitmap(new PixelSize(size, size), new Vector(size, size));
+        var bitmap = new RenderTargetBitmap(new PixelSize(Size, Size), new Vector(Size, Size));
         using var ctx = bitmap.CreateDrawingContext();
-        ctx.FillRectangle(new SolidColorBrush(Color.Parse("#1D1D22")), new Rect(0, 0, size, size));
 
-        var cellW = size / cols;
-        var cellH = size / rows;
-        for (var i = 0; i < covers.Count; i++)
+        const int cell = Size / 2;
+        for (var i = 0; i < 4; i++)
         {
-            using var cover = new Bitmap(covers[i]!);
-            var x = (i % cols) * cellW;
-            var y = (i / cols) * cellH;
-            ctx.DrawImage(cover, new Rect(0, 0, cover.PixelSize.Width, cover.PixelSize.Height), new Rect(x, y, cellW, cellH));
+            var x = (i % 2) * cell;
+            var y = (i / 2) * cell;
+            var rect = new Rect(x, y, cell, cell);
+            var path = i < coverPaths.Count ? coverPaths[i] : null;
+
+            if (path is not null && File.Exists(path))
+            {
+                using var cover = new Bitmap(path);
+                ctx.DrawImage(cover, new Rect(0, 0, cover.PixelSize.Width, cover.PixelSize.Height), rect);
+            }
+            else
+            {
+                ctx.FillRectangle(Placeholder, rect);
+            }
+            ctx.DrawRectangle(null, new Pen(BorderBrush, 0.5), rect);
         }
+
         return bitmap;
     }
 }

@@ -13,7 +13,7 @@ using MusicPlayer.Views;
 
 namespace MusicPlayer.Desktop;
 
-internal static class Program
+internal static partial class Program
 {
     // 托盘与媒体键钩子需保持引用存活，防 GC
     private static TrayService? _tray;
@@ -27,8 +27,22 @@ internal static class Program
             return Smoke.Run();
         }
 
+        SetAppUserModelId();
         return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }
+
+    /// <summary>设置 AppUserModelID，让 Windows 音量合成器正确归组并显示 "MusicPlayer"，而非归到系统。</summary>
+    private static void SetAppUserModelId()
+    {
+        try
+        {
+            SetCurrentProcessExplicitAppUserModelID("MusicPlayer.Desktop");
+        }
+        catch (DllNotFoundException) { /* 非 Windows 忽略 */ }
+    }
+
+    [System.Runtime.InteropServices.LibraryImport("shell32.dll", StringMarshalling = System.Runtime.InteropServices.StringMarshalling.Utf16)]
+    private static partial void SetCurrentProcessExplicitAppUserModelID(string appId);
 
     public static AppBuilder BuildAvaloniaApp()
     {
@@ -44,6 +58,7 @@ internal static class Program
         var player = AppType.Services!.Player;
 
         _tray = new TrayService(window, lifetime);
+        _tray.ShowMini = () => Avalonia.Threading.Dispatcher.UIThread.Post(window.ShowMini);
         _tray.Initialize();
 
         _mediaKeys = new MediaKeyHook();
@@ -68,17 +83,21 @@ internal static class Program
         var scanner = new MediaScanner(songs, directories, new AtTagReader());
 
         var http = OnlineHttpClient.Create();
+        var itunes = new ItunesClient(http);
+        var rateLimiter = new AsyncRateLimiter(TimeSpan.FromSeconds(1));
         var enrichment = new EnrichmentService(
             http,
-            new ItunesClient(http),
+            itunes,
             new MusicBrainzClient(http),
             new LrclibClient(http),
-            new AsyncRateLimiter(TimeSpan.FromSeconds(1)),
+            rateLimiter,
             songs, covers, lyrics);
+        var artistImages = new ArtistImageService(itunes, rateLimiter, Path.Combine(appData, "artists"));
 
         var player = new NAudioPlayer();
         var controller = new PlayerController(player);
+        var watcher = new LibraryWatcher(scanner, directories);
 
-        return new AppServices(db, songs, playlists, covers, directories, lyrics, settings, scanner, enrichment, controller);
+        return new AppServices(appData, db, songs, playlists, covers, directories, lyrics, settings, scanner, enrichment, controller, watcher, artistImages);
     }
 }

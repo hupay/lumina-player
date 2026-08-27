@@ -16,10 +16,16 @@ public sealed class CoverLoader(CoverRepo covers)
         }
 
         var path = covers.Get(songId);
-        bitmap = path is null ? null : new Bitmap(path);
+        if (path is null)
+        {
+            return null; // 不缓存"无封面"，封面后续出现时可读到
+        }
+        bitmap = new Bitmap(path);
         _cache[songId] = bitmap;
         return bitmap;
     }
+
+    public void Invalidate(long songId) => _cache.Remove(songId);
 
     public void Clear() => _cache.Clear();
 }

@@ -9,6 +9,7 @@ namespace MusicPlayer;
 /// 由 Desktop 组合根构造、注入给 App 的应用级服务（手动组合，AOT 安全）。
 /// </summary>
 public sealed record AppServices(
+    string DataFolder,
     Database Database,
     SongRepo Songs,
     PlaylistRepo Playlists,
@@ -18,4 +19,6 @@ public sealed record AppServices(
     SettingsRepo Settings,
     MediaScanner Scanner,
     EnrichmentService Enrichment,
-    PlayerController Player);
+    PlayerController Player,
+    LibraryWatcher LibraryWatcher,
+    ArtistImageService ArtistImages);

@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using MusicPlayer.Core.Models;
 using MusicPlayer.ViewModels;
 
@@ -23,11 +24,29 @@ public partial class LibraryView : UserControl
         }
     }
 
-    private void OnArtistDoubleTapped(object? sender, TappedEventArgs e)
+    private void OnArtistClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
-        if (sender is ListBox { SelectedItem: Artist artist })
+        if (sender is Button { DataContext: ArtistItem artist })
         {
             (DataContext as LibraryViewModel)?.PlayArtist(artist);
+        }
+    }
+
+    private void OnRenameMenuClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is MenuItem { DataContext: PlaylistItem item } && DataContext is LibraryViewModel vm)
+        {
+            vm.SelectedPlaylist = item;
+            vm.BeginRenameCommand.Execute(null);
+        }
+    }
+
+    private void OnDeleteMenuClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is MenuItem { DataContext: PlaylistItem item } && DataContext is LibraryViewModel vm)
+        {
+            vm.SelectedPlaylist = item;
+            vm.DeleteSelectedPlaylistCommand.Execute(null);
         }
     }
 }

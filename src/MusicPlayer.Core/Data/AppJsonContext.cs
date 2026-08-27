@@ -18,4 +18,20 @@ public sealed class PlaybackSettings
 
     /// <summary>5 段均衡器增益（dB），对应 60/230/910/3600/14000 Hz。</summary>
     public float[] EqGains { get; set; } = new float[5];
+
+    /// <summary>主题点缀色（hex）。</summary>
+    public string AccentColor { get; set; } = "#C9A96A";
+
+    /// <summary>背景模式：none / cover（跟随当前歌曲封面）/ custom（自定义图片）。</summary>
+    public string BackgroundMode { get; set; } = "cover";
+
+    /// <summary>自定义背景图路径（BackgroundMode=custom 时使用）。</summary>
+    public string? BackgroundPath { get; set; }
+
+    // ============ 播放历史（重开接续） ============
+    /// <summary>上次播放队列来源：all / album / artist / playlist。</summary>
+    public string LastQueueKind { get; set; } = "all";
+    public string? LastQueueArg { get; set; }
+    public long LastSongId { get; set; }
+    public long LastPositionMs { get; set; }
 }

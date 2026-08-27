@@ -2,6 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:MusicPlayer.ViewModels"
         xmlns:views="using:MusicPlayer.Views"
+        xmlns:effects="using:Avalonia.Media.Effects"
         x:Class="MusicPlayer.Views.MainWindow"
         x:DataType="vm:MainViewModel"
         Width="1280"
@@ -10,79 +11,131 @@
         MinHeight="660"
         WindowStartupLocation="CenterScreen"
         WindowDecorations="None"
+        Icon="avares://MusicPlayer.App/Assets/music.ico"
         Background="{DynamicResource InkBrush}">
-  <Grid RowDefinitions="46,*,76">
-    <!-- 自绘标题栏 -->
-    <Border Grid.Row="0"
-            Background="{DynamicResource InkRaisedBrush}"
-            BorderBrush="{DynamicResource HairlineBrush}"
-            BorderThickness="0,0,0,1"
-            PointerPressed="OnTitleBarPressed">
-      <Grid ColumnDefinitions="*,Auto,Auto,Auto">
-        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="18,0" Spacing="10">
-          <TextBlock Text="♪" FontSize="16" Foreground="{DynamicResource ChampagneBrush}" VerticalAlignment="Center" />
-          <TextBlock Text="MUSIC PLAYER"
-                     FontSize="12"
-                     FontWeight="SemiBold"
-                     Foreground="{DynamicResource CreamBrush}"
-                     LetterSpacing="2"
-                     VerticalAlignment="Center" />
-        </StackPanel>
-        <Button Grid.Column="1" Theme="{StaticResource IconButton}" Content="&#x2013;" Width="44" Height="30" FontSize="14" Click="OnMinimize" />
-        <Button Grid.Column="2" Theme="{StaticResource IconButton}" Content="&#x25A1;" Width="44" Height="30" FontSize="11" Click="OnMaximize" />
-        <Button Grid.Column="3" Theme="{StaticResource IconButton}" Content="&#x2715;" Width="44" Height="30" FontSize="12" Click="OnClose" />
-      </Grid>
-    </Border>
+  <Grid>
+    <!-- 背景层：模糊背景图 + 左侧虚化渐变遮罩 -->
+    <Grid IsVisible="{Binding Background.Image, Converter={StaticResource NotNullToBool}}">
+      <Image Source="{Binding Background.Image}" Stretch="UniformToFill">
+        <Image.Effect>
+          <BlurEffect Radius="32" />
+        </Image.Effect>
+      </Image>
+      <Border Background="{DynamicResource BackgroundOverlayBrush}" />
+    </Grid>
 
-    <!-- 主体：左侧导航 + 内容 -->
-    <Grid Grid.Row="1" ColumnDefinitions="168,*">
-      <Border Grid.Column="0"
-              Background="{DynamicResource InkRaisedBrush}"
+    <!-- 前景 -->
+    <Grid RowDefinitions="46,*,76">
+      <!-- 自绘标题栏 -->
+      <Border Grid.Row="0"
+              Background="{DynamicResource InkRaisedGlassBrush}"
               BorderBrush="{DynamicResource HairlineBrush}"
-              BorderThickness="0,0,1,0"
-              Padding="10">
-        <StackPanel Margin="0,18,0,0" Spacing="6">
-          <ToggleButton Theme="{StaticResource NavButton}"
-                        IsChecked="{Binding IsLibraryPage}"
-                        Command="{Binding GoLibraryCommand}"
-                        HorizontalContentAlignment="Stretch">
-            <StackPanel Orientation="Horizontal" Spacing="12">
-              <TextBlock Text="♫" FontSize="16" />
-              <TextBlock Text="媒体库" />
-            </StackPanel>
-          </ToggleButton>
-          <ToggleButton Theme="{StaticResource NavButton}"
-                        IsChecked="{Binding IsNowPlayingPage}"
-                        Command="{Binding GoNowPlayingCommand}"
-                        HorizontalContentAlignment="Stretch">
-            <StackPanel Orientation="Horizontal" Spacing="12">
-              <TextBlock Text="◉" FontSize="14" />
-              <TextBlock Text="正在播放" />
-            </StackPanel>
-          </ToggleButton>
-          <ToggleButton Theme="{StaticResource NavButton}"
-                        IsChecked="{Binding IsSettingsPage}"
-                        Command="{Binding GoSettingsCommand}"
-                        HorizontalContentAlignment="Stretch">
-            <StackPanel Orientation="Horizontal" Spacing="12">
-              <TextBlock Text="⚙" FontSize="15" />
-              <TextBlock Text="设置" />
-            </StackPanel>
-          </ToggleButton>
-        </StackPanel>
+              BorderThickness="0,0,0,1"
+              PointerPressed="OnTitleBarPressed">
+        <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto">
+          <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="18,0" Spacing="10">
+            <TextBlock Text="♪" FontSize="16" Foreground="{DynamicResource ChampagneBrush}" VerticalAlignment="Center" />
+            <TextBlock Text="MUSIC PLAYER"
+                       FontSize="12"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource CreamBrush}"
+                       LetterSpacing="2"
+                       VerticalAlignment="Center" />
+          </StackPanel>
+          <Button Grid.Column="1" Theme="{StaticResource IconButton}" Content="▣" Width="44" Height="30" FontSize="12"
+                  ToolTip.Tip="迷你模式" Click="OnOpenMini" />
+          <Button Grid.Column="2" Theme="{StaticResource IconButton}" Content="&#x2013;" Width="44" Height="30" FontSize="14" Click="OnMinimize" />
+          <Button Grid.Column="3" Theme="{StaticResource IconButton}" Content="&#x25A1;" Width="44" Height="30" FontSize="11" Click="OnMaximize" />
+          <Button Grid.Column="4" Theme="{StaticResource IconButton}" Content="&#x2715;" Width="44" Height="30" FontSize="12" Click="OnClose" />
+        </Grid>
       </Border>
 
-      <Border Grid.Column="1" Padding="24,18">
-        <ContentControl Content="{Binding CurrentPage}" />
+      <!-- 主体：左侧导航 + 内容 -->
+      <Grid Grid.Row="1" ColumnDefinitions="168,*">
+        <Border Grid.Column="0"
+                Background="{DynamicResource InkRaisedGlassBrush}"
+                BorderBrush="{DynamicResource HairlineBrush}"
+                BorderThickness="0,0,1,0"
+                Padding="10">
+          <StackPanel Margin="0,18,0,0" Spacing="6">
+            <ToggleButton Theme="{StaticResource NavButton}"
+                          IsChecked="{Binding IsLibraryPage}"
+                          Command="{Binding GoLibraryCommand}"
+                          HorizontalContentAlignment="Stretch">
+              <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                <TextBlock Text="♪" FontSize="15" VerticalAlignment="Center" Width="18" TextAlignment="Center" />
+                <TextBlock Text="媒体库" VerticalAlignment="Center" />
+              </StackPanel>
+            </ToggleButton>
+            <ToggleButton Theme="{StaticResource NavButton}"
+                          IsChecked="{Binding IsNowPlayingPage}"
+                          Command="{Binding GoNowPlayingCommand}"
+                          HorizontalContentAlignment="Stretch">
+              <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                <TextBlock Text="◉" FontSize="13" VerticalAlignment="Center" Width="18" TextAlignment="Center" />
+                <TextBlock Text="正在播放" VerticalAlignment="Center" />
+              </StackPanel>
+            </ToggleButton>
+            <ToggleButton Theme="{StaticResource NavButton}"
+                          IsChecked="{Binding IsSettingsPage}"
+                          Command="{Binding GoSettingsCommand}"
+                          HorizontalContentAlignment="Stretch">
+              <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                <TextBlock Text="⚙" FontSize="14" VerticalAlignment="Center" Width="18" TextAlignment="Center" />
+                <TextBlock Text="设置" VerticalAlignment="Center" />
+              </StackPanel>
+            </ToggleButton>
+          </StackPanel>
+        </Border>
+
+        <Border Grid.Column="1" Padding="24,18" Background="Transparent">
+          <ContentControl Content="{Binding CurrentPage}" />
+        </Border>
+      </Grid>
+
+      <!-- 底部播放条 -->
+      <Border Grid.Row="2"
+              Background="{DynamicResource InkRaisedGlassBrush}"
+              BorderBrush="{DynamicResource HairlineBrush}"
+              BorderThickness="0,1,0,0">
+        <views:PlayerBarView DataContext="{Binding PlayerBar}" />
       </Border>
     </Grid>
 
-    <!-- 底部播放条 -->
-    <Border Grid.Row="2"
-            Background="{DynamicResource InkRaisedBrush}"
-            BorderBrush="{DynamicResource HairlineBrush}"
-            BorderThickness="0,1,0,0">
-      <views:PlayerBarView DataContext="{Binding PlayerBar}" />
-    </Border>
+    <!-- 创建歌单 遮罩面板（TextBox 位于主窗口，主题可靠可见） -->
+    <Grid IsVisible="{Binding Library.IsCreatingNewPlaylist}" Background="#88000000">
+      <Border Width="360" VerticalAlignment="Center" HorizontalAlignment="Center"
+              Background="#1D1D22" BorderBrush="#3A3A42" BorderThickness="1" CornerRadius="16"
+              Padding="20" BoxShadow="0 12 40 0 #88000000">
+        <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="14">
+          <TextBlock Grid.Row="0" Text="新建歌单" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource CreamBrush}" />
+          <TextBox Grid.Row="1" Text="{Binding Library.NewPlaylistName}" PlaceholderText="输入歌单名称"
+                   Height="38" VerticalContentAlignment="Center" />
+          <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+            <Button Content="取消" Padding="14,6" Command="{Binding Library.CancelCreatePlaylistCommand}" />
+            <Button Theme="{StaticResource ChampagneButton}" Content="确定" Padding="18,6"
+                    Command="{Binding Library.CreatePlaylistCommand}" />
+          </StackPanel>
+        </Grid>
+      </Border>
+    </Grid>
+
+    <!-- 重命名歌单 遮罩面板 -->
+    <Grid IsVisible="{Binding Library.IsRenamingPlaylist}" Background="#88000000">
+      <Border Width="360" VerticalAlignment="Center" HorizontalAlignment="Center"
+              Background="#1D1D22" BorderBrush="#3A3A42" BorderThickness="1" CornerRadius="16"
+              Padding="20" BoxShadow="0 12 40 0 #88000000">
+        <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="14">
+          <TextBlock Grid.Row="0" Text="重命名歌单" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource CreamBrush}" />
+          <TextBox Grid.Row="1" Text="{Binding Library.RenameInput}" PlaceholderText="歌单名称"
+                   Height="38" VerticalContentAlignment="Center" />
+          <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+            <Button Content="取消" Padding="14,6" Command="{Binding Library.CancelRenameCommand}" />
+            <Button Theme="{StaticResource ChampagneButton}" Content="确定" Padding="18,6"
+                    Command="{Binding Library.ApplyRenameCommand}" />
+          </StackPanel>
+        </Grid>
+      </Border>
+    </Grid>
   </Grid>
 </Window>

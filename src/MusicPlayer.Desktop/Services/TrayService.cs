@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 using CommunityToolkit.Mvvm.Input;
 
 namespace MusicPlayer.Desktop.Services;
@@ -13,6 +14,9 @@ namespace MusicPlayer.Desktop.Services;
 internal sealed class TrayService(Window window, IClassicDesktopStyleApplicationLifetime lifetime) : IDisposable
 {
     private TrayIcon? _tray;
+
+    /// <summary>打开迷你模式（由 Program 接线到主窗口）。</summary>
+    public Action? ShowMini { get; set; }
 
     public void Initialize()
     {
@@ -26,6 +30,7 @@ internal sealed class TrayService(Window window, IClassicDesktopStyleApplication
                 Items =
                 {
                     new NativeMenuItem("显示主窗口") { Command = new RelayCommand(ShowWindow) },
+                    new NativeMenuItem("迷你模式") { Command = new RelayCommand(() => ShowMini?.Invoke()) },
                     new NativeMenuItemSeparator(),
                     new NativeMenuItem("退出") { Command = new RelayCommand(() => lifetime.Shutdown()) }
                 }
@@ -34,25 +39,17 @@ internal sealed class TrayService(Window window, IClassicDesktopStyleApplication
     }
 
     private void ShowWindow()
-    {
-        window.Show();
-        window.WindowState = WindowState.Normal;
-        window.Activate();
-    }
+        => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            window.Show();
+            window.WindowState = WindowState.Normal;
+            window.Activate();
+        });
 
     private static WindowIcon CreateIcon()
     {
-        var size = new PixelSize(16, 16);
-        var bitmap = new RenderTargetBitmap(size, new Vector(16, 16));
-        using (var ctx = bitmap.CreateDrawingContext())
-        {
-            ctx.FillRectangle(new SolidColorBrush(Color.Parse("#C9A96A")), new Rect(0, 0, 16, 16), 4);
-            ctx.FillRectangle(Brushes.Black, new Rect(4, 3, 2.5, 9));
-            ctx.FillRectangle(Brushes.Black, new Rect(9.5, 3, 2.5, 9));
-            ctx.DrawEllipse(Brushes.Black, null, new Rect(2.5, 10, 4, 4));
-            ctx.DrawEllipse(Brushes.Black, null, new Rect(8, 10, 4, 4));
-        }
-        return new WindowIcon(bitmap);
+        using var stream = AssetLoader.Open(new Uri("avares://MusicPlayer.App/Assets/music.ico"));
+        return new WindowIcon(stream);
     }
 
     public void Dispose() => _tray?.Dispose();

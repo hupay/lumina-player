@@ -72,6 +72,39 @@
     </Style>
   </ControlTheme>
 
+  <!-- 默认复选框（轻奢风：金色选中） -->
+  <ControlTheme x:Key="{x:Type CheckBox}" TargetType="CheckBox">
+    <Setter Property="Foreground" Value="{DynamicResource CreamBrush}" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+          <Border x:Name="Box" Width="16" Height="16" CornerRadius="4"
+                  BorderThickness="1.5"
+                  BorderBrush="{DynamicResource HairlineLightBrush}"
+                  Background="Transparent"
+                  VerticalAlignment="Center">
+            <Path Data="M2,8 L6,12 L14,3" Stroke="{DynamicResource CreamBrush}" StrokeThickness="1.8"
+                  StrokeLineCap="Round" StrokeJoin="Round"
+                  HorizontalAlignment="Center" VerticalAlignment="Center"
+                  IsVisible="False" />
+          </Border>
+          <ContentPresenter Grid.Column="1" Margin="0,0,0,0"
+                            VerticalAlignment="Center"
+                            Content="{TemplateBinding Content}"
+                            ContentTemplate="{TemplateBinding ContentTemplate}" />
+        </Grid>
+      </ControlTemplate>
+    </Setter>
+    <Style Selector="^:checked /template/ Border#Box">
+      <Setter Property="Background" Value="{DynamicResource ChampagneGradientBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource ChampagneBrush}" />
+    </Style>
+    <Style Selector="^:checked /template/ Border#Box > Path">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+  </ControlTheme>
+
   <!-- 默认输入框 -->
   <ControlTheme x:Key="{x:Type TextBox}" TargetType="TextBox">
     <Setter Property="Background" Value="{DynamicResource InkSoftBrush}" />
@@ -84,6 +117,30 @@
     <Setter Property="Padding" Value="10,8" />
     <Setter Property="FontFamily" Value="Inter, Microsoft YaHei UI, Segoe UI" />
     <Setter Property="FontSize" Value="13" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Background="{TemplateBinding Background}"
+                BorderBrush="{TemplateBinding BorderBrush}"
+                BorderThickness="{TemplateBinding BorderThickness}"
+                CornerRadius="{TemplateBinding CornerRadius}">
+          <ScrollViewer Name="PART_ContentHost"
+                        Padding="{TemplateBinding Padding}"
+                        VerticalAlignment="Center">
+            <TextPresenter Name="PART_TextPresenter"
+                           Text="{TemplateBinding Text}"
+                           CaretIndex="{TemplateBinding CaretIndex}"
+                           SelectionStart="{TemplateBinding SelectionStart}"
+                           SelectionEnd="{TemplateBinding SelectionEnd}"
+                           TextElement.Foreground="{TemplateBinding Foreground}"
+                           Background="Transparent"
+                           CaretBrush="{TemplateBinding CaretBrush}"
+                           SelectionBrush="{TemplateBinding SelectionBrush}"
+                           SelectionForegroundBrush="{TemplateBinding Foreground}"
+                           VerticalAlignment="Center" />
+          </ScrollViewer>
+        </Border>
+      </ControlTemplate>
+    </Setter>
     <Style Selector="^:focus">
       <Setter Property="BorderBrush" Value="{DynamicResource ChampagneDimBrush}" />
     </Style>
@@ -196,12 +253,12 @@
                  VerticalAlignment="Center">
             <Track.DecreaseButton>
               <RepeatButton Background="Transparent" BorderThickness="0" Focusable="False">
-                <Border Height="4" CornerRadius="2" Background="{DynamicResource ChampagneGradientBrush}" />
+                <Border Height="6" CornerRadius="3" Background="{DynamicResource ChampagneGradientBrush}" VerticalAlignment="Center" />
               </RepeatButton>
             </Track.DecreaseButton>
             <Track.IncreaseButton>
               <RepeatButton Background="Transparent" BorderThickness="0" Focusable="False">
-                <Border Height="4" CornerRadius="2" Background="{DynamicResource SliderTrackBrush}" />
+                <Border Height="6" CornerRadius="3" Background="{DynamicResource SliderTrackBrush}" VerticalAlignment="Center" />
               </RepeatButton>
             </Track.IncreaseButton>
             <Track.Thumb>

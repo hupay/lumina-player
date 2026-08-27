@@ -21,4 +21,8 @@
     <ProjectReference Include="..\MusicPlayer.Core\MusicPlayer.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\music.ico" />
+  </ItemGroup>
+
 </Project>

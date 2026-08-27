@@ -165,11 +165,10 @@ public sealed partial class PlaylistEditorViewModel : ObservableObject
 
     private void RefreshCover()
     {
+        // 取歌单前 4 首（允许无封面 → 占位格），保持歌曲顺序拼成 2×2
         var paths = _playlistSongIds
             .Take(4)
             .Select(id => _services.Covers.Get(id))
-            .Where(p => p is not null)
-            .Take(4)
             .ToList();
         Cover = PlaylistCover.Create(paths);
     }

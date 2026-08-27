@@ -30,6 +30,9 @@ public sealed class PlayerController : IAsyncDisposable
     public PlayQueue Queue { get; } = new();
     public Song? CurrentSong => Queue.Current;
     public PlayerState State => _player.State;
+
+    /// <summary>当前播放队列来源描述（媒体库 / 专辑 / 歌手 / 歌单）。</summary>
+    public string? QueueTitle { get; private set; }
     public TimeSpan Position => _player.Position;
     public TimeSpan Duration => _player.Duration;
     public float Volume { get => _player.Volume; set => _player.Volume = value; }
@@ -41,11 +44,12 @@ public sealed class PlayerController : IAsyncDisposable
     public event EventHandler<PositionChangedEventArgs>? PositionChanged;
     public event EventHandler<Dsp.SpectrumUpdatedEventArgs>? SpectrumUpdated;
 
-    public async Task PlaySongsAsync(IReadOnlyList<Song> songs, int startIndex)
+    public async Task PlaySongsAsync(IReadOnlyList<Song> songs, int startIndex, string? queueTitle = null, bool autoPlay = true)
     {
         if (songs.Count == 0) return;
         Queue.SetSongs(songs, startIndex);
-        await LoadAndPlayAsync(Queue.Current);
+        QueueTitle = queueTitle;
+        await LoadAndPlayAsync(Queue.Current, autoPlay);
     }
 
     public async Task PlaySongAsync(Song song)
@@ -66,7 +70,15 @@ public sealed class PlayerController : IAsyncDisposable
                 await _player.PlayAsync();
                 break;
             default:
-                await LoadAndPlayAsync(Queue.Current);
+                // Stopped：若已加载（恢复/停止过）直接续播，否则重新加载
+                if (Queue.HasCurrent && _player.State == PlayerState.Loading)
+                {
+                    await LoadAndPlayAsync(Queue.Current);
+                }
+                else
+                {
+                    await _player.PlayAsync(); // 从当前（已 seek）位置续播
+                }
                 break;
         }
     }
@@ -117,16 +129,23 @@ public sealed class PlayerController : IAsyncDisposable
         Equalizer?.SetGains(gains);
     }
 
-    private async Task LoadAndPlayAsync(Song? song)
+    private async Task LoadAndPlayAsync(Song? song, bool autoPlay = true)
     {
         if (song is null) return;
-        _manualStop = false;
         await _player.LoadAsync(song);
         // 新歌会重建音频链（含 EQ 滤波器，增益归零），重新套用当前均衡器设置
         Equalizer?.SetGains(_equalizerGains);
         CurrentSongChanged?.Invoke(this, EventArgs.Empty);
-        await _player.PlayAsync();
-        _positionTimer.Change(TimeSpan.Zero, PositionPollInterval);
+        if (autoPlay)
+        {
+            _manualStop = false;
+            await _player.PlayAsync();
+            _positionTimer.Change(TimeSpan.Zero, PositionPollInterval);
+        }
+        else
+        {
+            _positionTimer.Change(TimeSpan.Zero, PositionPollInterval);
+        }
     }
 
     private void OnNaturalEnded(object? sender, EventArgs e)

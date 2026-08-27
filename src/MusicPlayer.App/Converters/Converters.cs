@@ -48,3 +48,13 @@ public sealed class InverseBoolConverter : IValueConverter
     public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
         => value is not true;
 }
+
+/// <summary>非 null 对象 → true（用于 IsVisible 绑定到可空属性）。</summary>
+public sealed class NotNullToBoolConverter : IValueConverter
+{
+    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+        => value is not null;
+
+    public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
+        => throw new NotSupportedException();
+}

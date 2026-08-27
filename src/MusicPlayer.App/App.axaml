@@ -15,6 +15,7 @@
       <conv:BoolToOpacityConverter x:Key="BoolToOpacity" />
       <conv:BoolToBrushConverter x:Key="BoolToBrush" />
       <conv:InverseBoolConverter x:Key="InverseBool" />
+      <conv:NotNullToBoolConverter x:Key="NotNullToBool" />
     </ResourceDictionary>
   </Application.Resources>
 

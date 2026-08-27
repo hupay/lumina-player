@@ -23,6 +23,9 @@ public sealed class CoverRepo(string coversFolder)
     }
 
     /// <summary>写入封面文件；自动识别 JPEG/PNG 扩展名，并清理旧扩展名残留。</summary>
+    /// <summary>封面保存后触发（songId），供 UI 刷新。</summary>
+    public event Action<long>? CoverSaved;
+
     public void Save(long songId, byte[] bytes)
     {
         Directory.CreateDirectory(coversFolder);
@@ -36,6 +39,8 @@ public sealed class CoverRepo(string coversFolder)
         {
             File.Delete(stale);
         }
+
+        CoverSaved?.Invoke(songId);
     }
 
     public void Delete(long songId)

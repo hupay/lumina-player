@@ -13,6 +13,11 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
     <EnableAotAnalyzer>true</EnableAotAnalyzer>
+    <ApplicationIcon>..\MusicPlayer.App\Assets\music.ico</ApplicationIcon>
+    <AssemblyTitle>MusicPlayer</AssemblyTitle>
+    <Product>MusicPlayer</Product>
+    <Description>本地音乐播放器</Description>
+    <Company>MusicPlayer</Company>
   </PropertyGroup>
 
   <ItemGroup>

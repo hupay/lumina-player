@@ -1,6 +1,7 @@
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using MusicPlayer.Core.Lyrics;
 using MusicPlayer.Core.Models;
 using MusicPlayer.Core.Playback;
@@ -26,11 +27,13 @@ public sealed partial class NowPlayingViewModel : ObservableObject
         _player.StateChanged += (_, _) => Dispatcher.UIThread.Post(() => OnPropertyChanged(nameof(IsPlaying)));
         _player.PositionChanged += (_, e) => Dispatcher.UIThread.Post(() => UpdateLyricIndex(e.Position));
         _player.SpectrumUpdated += (_, e) => Dispatcher.UIThread.Post(() => Magnitudes = e.Magnitudes);
+        _services.Covers.CoverSaved += OnCoverSaved;
     }
 
     public string? Title => _player.CurrentSong?.DisplayTitle;
     public string? Artist => _player.CurrentSong?.DisplayArtist;
     public string? Album => _player.CurrentSong?.DisplayAlbum;
+    public string? QueueTitle => _player.QueueTitle;
     public bool IsPlaying => _player.State == PlayerState.Playing;
 
     public Bitmap? Cover
@@ -48,13 +51,54 @@ public sealed partial class NowPlayingViewModel : ObservableObject
     public int LyricIndex
     {
         get => _lyricIndex;
-        private set => SetProperty(ref _lyricIndex, value);
+        private set
+        {
+            if (SetProperty(ref _lyricIndex, value))
+            {
+                OnPropertyChanged(nameof(CurrentLyricText));
+            }
+        }
     }
+
+    /// <summary>当前应显示的歌词行（迷你模式用）。</summary>
+    public string CurrentLyricText
+    {
+        get
+        {
+            if (LyricIndex < 0 || LyricIndex >= LyricLines.Count)
+            {
+                return LyricLines.Count > 0 ? LyricLines[0].Text : "";
+            }
+            return LyricLines[LyricIndex].Text;
+        }
+    }
+
+    [RelayCommand]
+    private void TogglePlayPause() => _ = _player.TogglePlayPauseAsync();
+
+    [RelayCommand]
+    private void Next() => _ = _player.NextAsync();
+
+    [RelayCommand]
+    private void Previous() => _ = _player.PreviousAsync();
 
     public float[] Magnitudes
     {
         get => _magnitudes;
         private set => SetProperty(ref _magnitudes, value);
+    }
+
+    private void OnCoverSaved(long songId)
+    {
+        if (_player.CurrentSong?.Id != songId)
+        {
+            return;
+        }
+        Dispatcher.UIThread.Post(() =>
+        {
+            var path = _services.Covers.Get(songId);
+            Cover = path is null ? null : new Bitmap(path);
+        });
     }
 
     private void OnCurrentSongChanged()
@@ -63,6 +107,7 @@ public sealed partial class NowPlayingViewModel : ObservableObject
         OnPropertyChanged(nameof(Artist));
         OnPropertyChanged(nameof(Album));
         OnPropertyChanged(nameof(IsPlaying));
+        OnPropertyChanged(nameof(QueueTitle));
 
         var song = _player.CurrentSong;
         if (song is null)
@@ -93,6 +138,13 @@ public sealed partial class NowPlayingViewModel : ObservableObject
             return;
         }
         LyricIndex = LrcParser.FindLineAt(LyricLines, position);
+    }
+
+    /// <summary>点击歌词行：回退到该行时间戳。</summary>
+    public void SeekToLyric(LrcLine line)
+    {
+        _player.Seek(line.Time);
+        LyricIndex = LrcParser.FindLineAt(LyricLines, line.Time);
     }
 
     private async Task TryEnrichAsync(Song song)

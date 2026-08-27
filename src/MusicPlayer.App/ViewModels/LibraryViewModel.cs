@@ -31,14 +31,17 @@ public sealed partial class LibraryViewModel : ObservableObject
             OnPropertyChanged(nameof(SelectedCountText));
             OnPropertyChanged(nameof(HasSelection));
         };
+        Playlists.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasPlaylists));
+        // 封面保存后刷新（专辑卡片等封面来源）
+        services.Covers.CoverSaved += _ => Dispatcher.UIThread.Post(Reload);
         Reload();
     }
 
     public ObservableCollection<SongItem> Songs { get; } = [];
     public ObservableCollection<AlbumItem> Albums { get; } = [];
-    public ObservableCollection<Artist> Artists { get; } = [];
     public ObservableCollection<SongItem> SelectedSongs { get; } = [];
     public ObservableCollection<PlaylistItem> Playlists { get; } = [];
+    public ObservableCollection<ArtistItem> Artists { get; } = [];
     public CoverLoader Covers { get; }
 
     private PlaylistEditorViewModel? _editor;
@@ -78,16 +81,25 @@ public sealed partial class LibraryViewModel : ObservableObject
     public bool IsPlaylistsTab => Tab == 3;
 
     [RelayCommand]
-    private void ShowSongs() => Tab = 0;
+    private void ShowSongs() { Tab = 0; Status = ""; }
 
     [RelayCommand]
-    private void ShowAlbums() => Tab = 1;
+    private void ShowAlbums() { Tab = 1; Status = ""; }
 
     [RelayCommand]
-    private void ShowArtists() => Tab = 2;
+    private void ShowArtists() { Tab = 2; Status = ""; }
 
     [RelayCommand]
-    private void ShowPlaylists() => Tab = 3;
+    private void ShowPlaylists()
+    {
+        Tab = 3;
+        Status = "";
+        // 进入歌单页默认选中第一个（若尚未选中）
+        if (SelectedPlaylist is null && Playlists.Count > 0)
+        {
+            SelectedPlaylist = Playlists[0];
+        }
+    }
 
     public SongItem? SelectedSong
     {
@@ -98,8 +110,16 @@ public sealed partial class LibraryViewModel : ObservableObject
     public string Status
     {
         get => _status;
-        private set => SetProperty(ref _status, value);
+        private set
+        {
+            if (SetProperty(ref _status, value))
+            {
+                OnPropertyChanged(nameof(HasStatus));
+            }
+        }
     }
+
+    public bool HasStatus => _status.Length > 0;
 
     public string NewPlaylistName
     {
@@ -124,6 +144,12 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     [ObservableProperty]
     private bool _isCreatingNewPlaylist;
+
+    [ObservableProperty]
+    private bool _isRenamingPlaylist;
+
+    [ObservableProperty]
+    private string _renameInput = "";
 
     /// <summary>「加入歌单」下拉框选中的目标歌单。</summary>
     public PlaylistItem? AddToPlaylistTarget
@@ -153,6 +179,7 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     public string SelectedCountText => SelectedSongs.Count > 0 ? $"已选 {SelectedSongs.Count} 首" : "";
     public bool HasSelection => SelectedSongs.Count > 0;
+    public bool HasPlaylists => Playlists.Count > 0;
 
     public string SearchText
     {
@@ -174,9 +201,28 @@ public sealed partial class LibraryViewModel : ObservableObject
             : _services.Songs.Search(_search);
 
         Songs.Clear();
+        var index = 1;
         foreach (var song in songs)
         {
-            Songs.Add(new SongItem(song));
+            var item = new SongItem(song) { Index = index++ };
+            item.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(SongItem.IsSelected))
+                {
+                    if (item.IsSelected)
+                    {
+                        if (!SelectedSongs.Contains(item))
+                        {
+                            SelectedSongs.Add(item);
+                        }
+                    }
+                    else
+                    {
+                        SelectedSongs.Remove(item);
+                    }
+                }
+            };
+            Songs.Add(item);
         }
 
         Albums.Clear();
@@ -188,7 +234,7 @@ public sealed partial class LibraryViewModel : ObservableObject
         Artists.Clear();
         foreach (var artist in _services.Songs.GetArtists())
         {
-            Artists.Add(artist);
+            Artists.Add(new ArtistItem(artist, _services.ArtistImages));
         }
 
         Playlists.Clear();
@@ -197,6 +243,12 @@ public sealed partial class LibraryViewModel : ObservableObject
             var item = new PlaylistItem(playlist);
             item.SongCount = _services.Playlists.GetSongIds(playlist.Id).Count;
             Playlists.Add(item);
+        }
+
+        // 歌单页默认选中第一个歌单，便于直接浏览
+        if (Tab == 3 && SelectedPlaylist is null && Playlists.Count > 0)
+        {
+            SelectedPlaylist = Playlists[0];
         }
     }
 
@@ -208,7 +260,7 @@ public sealed partial class LibraryViewModel : ObservableObject
             return;
         }
         var songs = Songs.Select(s => s.Song).ToList();
-        _ = _main.PlaySongsAsync(songs, index);
+        _ = _main.PlaySongsAsync(songs, index, "媒体库", "all");
     }
 
     public void PlaySong(SongItem item)
@@ -225,16 +277,16 @@ public sealed partial class LibraryViewModel : ObservableObject
         var songs = _services.Songs.GetByAlbum(album.Name, album.AlbumArtist);
         if (songs.Count > 0)
         {
-            _ = _main.PlaySongsAsync(songs, 0);
+            _ = _main.PlaySongsAsync(songs, 0, $"专辑：{album.Name}", "album", $"{album.Name}|{album.AlbumArtist}");
         }
     }
 
-    public void PlayArtist(Artist artist)
+    public void PlayArtist(ArtistItem artist)
     {
         var songs = _services.Songs.GetByArtist(artist.Name);
         if (songs.Count > 0)
         {
-            _ = _main.PlaySongsAsync(songs, 0);
+            _ = _main.PlaySongsAsync(songs, 0, $"歌手：{artist.Name}", "artist", artist.Name);
         }
     }
 
@@ -274,7 +326,6 @@ public sealed partial class LibraryViewModel : ObservableObject
         var name = NewPlaylistName.Trim();
         if (name.Length == 0)
         {
-            Status = "请输入歌单名称";
             return;
         }
 
@@ -284,7 +335,41 @@ public sealed partial class LibraryViewModel : ObservableObject
         Reload();
         SelectedPlaylist = Playlists.FirstOrDefault(p => p.Id == id);
         Tab = 3;
-        Status = $"已创建歌单「{name}」";
+    }
+
+    [RelayCommand]
+    private void BeginRename()
+    {
+        if (Editor is null)
+        {
+            return;
+        }
+        RenameInput = Editor.Name;
+        IsRenamingPlaylist = true;
+    }
+
+    [RelayCommand]
+    private void CancelRename()
+    {
+        RenameInput = "";
+        IsRenamingPlaylist = false;
+    }
+
+    [RelayCommand]
+    private void ApplyRename()
+    {
+        if (Editor is null)
+        {
+            return;
+        }
+        var name = RenameInput.Trim();
+        if (name.Length > 0)
+        {
+            Editor.Name = name;
+            Editor.RenameCommand.Execute(null); // Editor.Rename 内部持久化并刷新
+        }
+        RenameInput = "";
+        IsRenamingPlaylist = false;
     }
 
     [RelayCommand]
@@ -334,7 +419,7 @@ public sealed partial class LibraryViewModel : ObservableObject
         var songs = _services.Songs.GetByPlaylist(playlist.Playlist.Id);
         if (songs.Count > 0)
         {
-            _ = _main.PlaySongsAsync(songs, 0);
+            _ = _main.PlaySongsAsync(songs, 0, $"歌单：{playlist.Name}", "playlist", playlist.Id.ToString());
         }
     }
 

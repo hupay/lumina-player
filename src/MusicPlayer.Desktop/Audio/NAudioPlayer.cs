@@ -75,6 +75,9 @@ public sealed class NAudioPlayer : IAudioPlayer, ISpectrumSource, IEqualizer
     public Task PlayAsync()
     {
         if (_output is null) return Task.CompletedTask;
+        // LoadAsync 内部的 StopInternal 会把 _manualStop 置 true；重新播放必须清除，
+        // 否则歌曲自然播完时 OnPlaybackStopped 会误判为手动停止而不触发队列下一首。
+        _manualStop = false;
         SetState(PlayerState.Playing);
         _output.Play();
         return Task.CompletedTask;

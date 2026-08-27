@@ -12,7 +12,11 @@
               ToolTip.Tip="查看正在播放">
         <StackPanel Orientation="Horizontal" Spacing="10">
           <Border Width="44" Height="44" CornerRadius="8" ClipToBounds="True" Background="{DynamicResource InkSoftBrush}">
-            <Image Source="{Binding Cover}" Stretch="UniformToFill" />
+            <Grid>
+              <TextBlock Text="♪" FontSize="20" Foreground="{DynamicResource MutedDimBrush}"
+                         HorizontalAlignment="Center" VerticalAlignment="Center" />
+              <Image Source="{Binding Cover}" Stretch="UniformToFill" />
+            </Grid>
           </Border>
           <StackPanel VerticalAlignment="Center" Spacing="2">
             <TextBlock Text="{Binding Title}"
@@ -30,7 +34,8 @@
 
       <!-- 中：传输控制 + 进度 + 时间，整成一排 -->
       <Grid Grid.Column="1" ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="10" VerticalAlignment="Center">
-        <Button Grid.Column="0" Theme="{StaticResource IconButton}" Content="⏮" FontSize="15"
+        <Button Grid.Column="0" Theme="{StaticResource IconButton}" Content="⏮" FontSize="16"
+                Height="46" VerticalContentAlignment="Center"
                 Command="{Binding PreviousCommand}" />
         <Button Grid.Column="1" Theme="{StaticResource PlayButton}"
                 Command="{Binding TogglePlayPauseCommand}">
@@ -46,7 +51,8 @@
             </StackPanel>
           </Grid>
         </Button>
-        <Button Grid.Column="2" Theme="{StaticResource IconButton}" Content="⏭" FontSize="15"
+        <Button Grid.Column="2" Theme="{StaticResource IconButton}" Content="⏭" FontSize="16"
+                Height="46" VerticalContentAlignment="Center"
                 Command="{Binding NextCommand}" />
 
         <Slider Grid.Column="3"

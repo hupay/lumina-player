@@ -24,6 +24,7 @@ public sealed partial class PlayerBarViewModel : ObservableObject
         _settings = settings;
         _covers = new CoverLoader(covers);
         _openNowPlaying = openNowPlaying;
+        covers.CoverSaved += OnCoverSaved;
 
         var saved = settings.GetPlayback();
         _seekPercent = 0;
@@ -74,7 +75,8 @@ public sealed partial class PlayerBarViewModel : ObservableObject
                 return;
             }
             SetProperty(ref _seekPercent, value);
-            if (_dragging)
+            // 无条件 seek：即使 Slider 的 PointerPressed 未触发（自定义模板拦截），拖动也会生效
+            if (_player.Duration.TotalSeconds > 0)
             {
                 _player.Seek(TimeSpan.FromSeconds(value / 100 * _player.Duration.TotalSeconds));
             }
@@ -83,6 +85,7 @@ public sealed partial class PlayerBarViewModel : ObservableObject
     }
 
     private double _volumePercent;
+    private CancellationTokenSource? _volumeSaveDebounce;
     public double VolumePercent
     {
         get => _volumePercent;
@@ -95,7 +98,27 @@ public sealed partial class PlayerBarViewModel : ObservableObject
             SetProperty(ref _volumePercent, value);
             _player.SetVolume((float)(value / 100));
             OnPropertyChanged(nameof(VolumePercentText));
+            DebouncedPersistVolume();
         }
+    }
+
+    /// <summary>音量变化后 500ms 防抖持久化，避免关闭时丢失。</summary>
+    private void DebouncedPersistVolume()
+    {
+        _volumeSaveDebounce?.Cancel();
+        var cts = _volumeSaveDebounce = new CancellationTokenSource();
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(500, cts.Token);
+                await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(PersistSettings);
+            }
+            catch (TaskCanceledException)
+            {
+                // 取消即忽略
+            }
+        });
     }
 
     public string VolumePercentText => $"{VolumePercent:F0}%";
@@ -144,6 +167,19 @@ public sealed partial class PlayerBarViewModel : ObservableObject
         var s = _settings.GetPlayback();
         s.Volume = (float)(_volumePercent / 100);
         _settings.SetPlayback(s);
+    }
+
+    private void OnCoverSaved(long songId)
+    {
+        if (_player.CurrentSong?.Id != songId)
+        {
+            return;
+        }
+        Dispatcher.UIThread.Post(() =>
+        {
+            _covers.Invalidate(songId);
+            Cover = _covers.Get(songId);
+        });
     }
 
     private void OnCurrentSongChanged()

@@ -23,6 +23,16 @@
   <SolidColorBrush x:Key="HairlineBrush" Color="#2C2C33" />
   <SolidColorBrush x:Key="HairlineLightBrush" Color="#3A3A42" />
   <SolidColorBrush x:Key="SliderTrackBrush" Color="#4A4A54" />
+  <!-- 半透明玻璃面板（叠加在背景图上） -->
+  <SolidColorBrush x:Key="InkRaisedGlassBrush" Color="#E61D1D22" />
+  <SolidColorBrush x:Key="InkGlassBrush" Color="#B016161A" />
+
+  <!-- 背景遮罩：左侧实/暗（虚化感）→ 右侧透/明（略显示背景） -->
+  <LinearGradientBrush x:Key="BackgroundOverlayBrush" StartPoint="0%,0%" EndPoint="100%,0%">
+    <GradientStop Offset="0" Color="#FA16161A" />
+    <GradientStop Offset="0.55" Color="#D016161A" />
+    <GradientStop Offset="1" Color="#7A16161A" />
+  </LinearGradientBrush>
 
   <!-- 渐变 -->
   <LinearGradientBrush x:Key="ChampagneGradientBrush" StartPoint="0%,0%" EndPoint="100%,100%">

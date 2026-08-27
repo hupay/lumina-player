@@ -1,6 +1,8 @@
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Threading;
+using MusicPlayer.Core.Lyrics;
 using MusicPlayer.ViewModels;
 
 namespace MusicPlayer.Views;
@@ -48,6 +50,14 @@ public partial class NowPlayingView : UserControl
         if (sender is ListBox list && list.SelectedIndex >= 0)
         {
             list.ScrollIntoView(list.SelectedIndex);
+        }
+    }
+
+    private void OnLyricLineTapped(object? sender, TappedEventArgs e)
+    {
+        if (sender is Control { DataContext: LrcLine line } && DataContext is NowPlayingViewModel vm)
+        {
+            vm.SeekToLyric(line);
         }
     }
 }
