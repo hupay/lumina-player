@@ -17,9 +17,9 @@
     <AssemblyTitle>MusicPlayer</AssemblyTitle>
     <Product>MusicPlayer</Product>
     <Description>轻奢风音乐播放器（.NET/Avalonia，Windows 原生 + Android）</Description>
-    <Company>MusicPlayer</Company>
-    <Copyright>Copyright © 2026 MusicPlayer</Copyright>
-    <Authors>MusicPlayer</Authors>
+    <Company>编程之悟</Company>
+    <Copyright>Copyright © 2026 流沙（公众号：编程之悟）</Copyright>
+    <Authors>流沙 编程之悟</Authors>
   </PropertyGroup>
 
   <ItemGroup>

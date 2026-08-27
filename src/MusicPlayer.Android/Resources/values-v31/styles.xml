@@ -16,9 +16,13 @@
 
   <style name="MyTheme.Main" parent="MyTheme.NoActionBar">
     <item name="android:windowIsTranslucent">true</item>
+    <item name="android:windowBackground">@color/splash_background</item>
     <item name="android:statusBarColor">@android:color/transparent</item>
     <item name="android:navigationBarColor">@android:color/transparent</item>
     <item name="android:windowLightStatusBar">false</item>
     <item name="android:windowLightNavigationBar">false</item>
+    <!-- Android 15 edge-to-edge 默认会给透明系统栏加浅色对比遮罩；禁用后露出应用的深色内容/背景 -->
+    <item name="android:enforceNavigationBarContrast">false</item>
+    <item name="android:enforceStatusBarContrast">false</item>
   </style>
 </resources>
