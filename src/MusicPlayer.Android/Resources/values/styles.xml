@@ -8,5 +8,10 @@
     <item name="android:windowActionBar">false</item>
     <item name="android:windowBackground">@drawable/splash_screen</item>
     <item name="android:windowNoTitle">true</item>
+    <!-- 系统栏统一深色，与应用墨黑基调一致（否则日间模式下状态栏/导航栏发白） -->
+    <item name="android:statusBarColor">#16161A</item>
+    <item name="android:navigationBarColor">#16161A</item>
+    <item name="android:windowLightStatusBar">false</item>
+    <item name="android:windowLightNavigationBar">false</item>
   </style>
 </resources>

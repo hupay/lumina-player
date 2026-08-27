@@ -54,7 +54,7 @@ public static class AndroidComposition
         var stats = new StatsRecorder(db);
         var statsQuery = new StatsRepo(songs, db);
         var backup = new BackupService(db, appData, songs, playlists);
-        var lanSync = new AndroidLanSync(); // §8.2 客户端待实现，当前占位
+        var lanSync = new AndroidLanSync(context, songs, playlists, db, settings, appData);
 
         AppType.Services = new AppServices(appData, db, songs, playlists, covers, directories, lyrics, settings, scanner, enrichment, controller, watcher, artistImages, stats, statsQuery, backup, lanSync);
         AppType.IsMobile = true; // 视图按移动端紧凑布局渲染

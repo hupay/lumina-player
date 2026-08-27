@@ -1,14 +1,135 @@
+using Android.Content;
+using Android.Net;
 using MusicPlayer.Core.Data;
+using MusicPlayer.Core.Online;
 
 namespace MusicPlayer.Android.Services;
 
 /// <summary>
-/// 局域网同步的 Android 实现（客户端：mDNS/SSDP 发现 PC + 主动连接）。
-/// 占位：当前未启用（§8.2 Android 客户端待实现），返回 false 即可让设置页展示"未启用"。
+/// 局域网同步的 Android 客户端实现：发现 PC（UDP 广播）→ 拉取/上传 manifest → 按 audio_key 双向传音频。
+/// - 下载：存到应用私有 {appData}/sync（待扫描导入 SAF 目录）
+/// - 上传：本地 content:// 音频用 ContentResolver 读出再上传
+/// 状态持久化到 settings（lan_sync_enabled），发现失败/放行失败记为未启用。
 /// </summary>
 public sealed class AndroidLanSync : ILanSync
 {
-    public bool RuleExists() => false;
-    public bool TryEnable() => false;
-    public bool TryDisable() => false;
+    private readonly Context _context;
+    private readonly SongRepo _songs;
+    private readonly PlaylistRepo _playlists;
+    private readonly Database _db;
+    private readonly SettingsRepo _settings;
+    private readonly string _appData;
+    private readonly LanSyncClient _client = new();
+
+    public AndroidLanSync(Context context, SongRepo songs, PlaylistRepo playlists, Database db, SettingsRepo settings, string appData)
+    {
+        _context = context;
+        _songs = songs;
+        _playlists = playlists;
+        _db = db;
+        _settings = settings;
+        _appData = appData;
+    }
+
+    public bool RuleExists() => _settings.Get("lan_sync_enabled") == "1";
+
+    public bool TryEnable()
+    {
+        // 发现 PC（几秒内广播），拿到 baseUrl；成功则整体同步一次并标记启用
+        var baseUrl = _client.DiscoverAsync().GetAwaiter().GetResult();
+        if (baseUrl is null)
+        {
+            return false; // 未发现 PC，设置页显示未启用
+        }
+        var ok = SyncOnce(baseUrl).GetAwaiter().GetResult();
+        if (ok)
+        {
+            _settings.Set("lan_sync_enabled", "1");
+        }
+        return ok;
+    }
+
+    public bool TryDisable()
+    {
+        _settings.Set("lan_sync_enabled", "0");
+        return true;
+    }
+
+    /// <summary>完整双向同步：拉取 PC 清单 → merge → 下载缺失音频到 sync 目录；上传 PC 缺的本地音频（content:// 读取）。</summary>
+    private async Task<bool> SyncOnce(string baseUrl)
+    {
+        try
+        {
+            var mine = BuildLocalManifest();
+            var merge = await _client.MergeAsync(baseUrl, mine);
+            var syncDir = Path.Combine(_appData, "sync");
+            Directory.CreateDirectory(syncDir);
+
+            // 1) 本机缺的（PC 有）：下载音频存 app 私有 sync
+            foreach (var key in merge.MissingHere)
+            {
+                await _client.DownloadToAsync(baseUrl, key, syncDir);
+            }
+
+            // 2) PC 缺的（我有）：上传音频文件（content:// 用 ContentResolver 读；普通文件用 File）
+            foreach (var key in merge.HaveHere)
+            {
+                if (_songs.GetByAudioKey(key) is not { } song) continue;
+                var raw = song.FilePath;
+                if (raw.StartsWith("content:", StringComparison.OrdinalIgnoreCase))
+                {
+                    var bytes = ReadContentBytes(raw);
+                    if (bytes.Length > 0) await _client.UploadBytesAsync(baseUrl, key, bytes);
+                }
+                else if (File.Exists(raw))
+                {
+                    await _client.UploadAsync(baseUrl, key, raw);
+                }
+            }
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private LanManifestDto BuildLocalManifest()
+    {
+        var manifest = new LanManifestDto();
+        foreach (var s in _songs.All())
+        {
+            if (string.IsNullOrEmpty(s.AudioKey)) continue;
+            manifest.Songs.Add(new LanSongDto
+            {
+                AudioKey = s.AudioKey, Title = s.DisplayTitle, Artist = s.DisplayArtist,
+                Album = s.DisplayAlbum, SizeBytes = s.SizeBytes ?? 0
+            });
+        }
+        foreach (var p in _playlists.All())
+        {
+            var item = new LanPlaylistDto { Name = p.Name };
+            foreach (var song in _songs.GetByPlaylist(p.Id))
+            {
+                if (!string.IsNullOrEmpty(song.AudioKey)) item.AudioKeys.Add(song.AudioKey);
+            }
+            manifest.Playlists.Add(item);
+        }
+        return manifest;
+    }
+
+    private byte[] ReadContentBytes(string contentUri)
+    {
+        try
+        {
+            using var input = _context.ContentResolver!.OpenInputStream(global::Android.Net.Uri.Parse(contentUri)!)!;
+            using var ms = new MemoryStream();
+            input.CopyTo(ms);
+            return ms.ToArray();
+        }
+        catch
+        {
+            return [];
+        }
+    }
 }

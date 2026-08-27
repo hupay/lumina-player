@@ -97,6 +97,19 @@ public sealed class LanSyncClient
         try
         {
             var bytes = await File.ReadAllBytesAsync(filePath, ct);
+            return await UploadBytesAsync(baseUrl, audioKey, bytes, ct);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>上传字节（Android content:// 等需自读流时用，避免 File API）。</summary>
+    public async Task<bool> UploadBytesAsync(string baseUrl, string audioKey, byte[] bytes, CancellationToken ct = default)
+    {
+        try
+        {
             var resp = await _http.PostAsync($"{baseUrl}/file?action=upload&a={Uri.EscapeDataString(audioKey)}", new ByteArrayContent(bytes), ct);
             return resp.IsSuccessStatusCode;
         }

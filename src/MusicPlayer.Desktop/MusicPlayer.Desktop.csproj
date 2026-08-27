@@ -16,8 +16,10 @@
     <ApplicationIcon>..\MusicPlayer.App\Assets\music.ico</ApplicationIcon>
     <AssemblyTitle>MusicPlayer</AssemblyTitle>
     <Product>MusicPlayer</Product>
-    <Description>本地音乐播放器</Description>
+    <Description>轻奢风音乐播放器（.NET/Avalonia，Windows 原生 + Android）</Description>
     <Company>MusicPlayer</Company>
+    <Copyright>Copyright © 2026 MusicPlayer</Copyright>
+    <Authors>MusicPlayer</Authors>
   </PropertyGroup>
 
   <ItemGroup>
