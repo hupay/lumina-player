@@ -11,6 +11,7 @@ public sealed class Database
 
     public Database(string dbPath)
     {
+        DbPath = dbPath;
         _connectionString = new SqliteConnectionStringBuilder
         {
             DataSource = dbPath,
@@ -18,6 +19,9 @@ public sealed class Database
             Cache = SqliteCacheMode.Shared
         }.ToString();
     }
+
+    /// <summary>数据库文件路径（导出 zip 用）。</summary>
+    public string DbPath { get; }
 
     public SqliteConnection Open()
     {
@@ -48,25 +52,66 @@ public sealed class Database
         }
     }
 
-    /// <summary>轻量迁移：封面从 BLOB 改为文件存储，移除旧的 covers 表。</summary>
+    /// <summary>
+    /// 轻量迁移：v0 封面 BLOB→文件；v1 增加统计列（统计功能引入）。
+    /// </summary>
     private static void Migrate(SqliteConnection connection)
     {
         using var versionCmd = connection.CreateCommand();
         versionCmd.CommandText = "PRAGMA user_version;";
         var version = Convert.ToInt32(versionCmd.ExecuteScalar());
-        if (version >= 1)
+
+        if (version < 1)
         {
-            return;
+            using (var drop = connection.CreateCommand())
+            {
+                drop.CommandText = "DROP TABLE IF EXISTS covers;";
+                drop.ExecuteNonQuery();
+            }
+        }
+        // 若 songs 表尚缺统计列（旧库），则补充；新库已按最新 Schema 含列，跳过避免重复列错误
+        if (!HasColumn(connection, "songs", "play_count"))
+        {
+            using var alter = connection.CreateCommand();
+            alter.CommandText =
+                "ALTER TABLE songs ADD COLUMN play_count INTEGER NOT NULL DEFAULT 0;" +
+                "ALTER TABLE songs ADD COLUMN total_play_ms INTEGER NOT NULL DEFAULT 0;" +
+                "ALTER TABLE songs ADD COLUMN last_played_at TEXT;";
+            alter.ExecuteNonQuery();
+        }
+        // 统计 v3：app_launches 增加 type（start/close），老库补列
+        if (!HasColumn(connection, "app_launches", "type"))
+        {
+            using var alter2 = connection.CreateCommand();
+            alter2.CommandText = "ALTER TABLE app_launches ADD COLUMN type TEXT NOT NULL DEFAULT 'start';";
+            alter2.ExecuteNonQuery();
+        }
+        // 同步 v4：songs 增加 audio_key（跨端内容标识），老库补列
+        if (!HasColumn(connection, "songs", "audio_key"))
+        {
+            using var alter3 = connection.CreateCommand();
+            alter3.CommandText = "ALTER TABLE songs ADD COLUMN audio_key TEXT NOT NULL DEFAULT '';";
+            alter3.ExecuteNonQuery();
         }
 
-        using (var drop = connection.CreateCommand())
-        {
-            drop.CommandText = "DROP TABLE IF EXISTS covers;";
-            drop.ExecuteNonQuery();
-        }
         using var setVersion = connection.CreateCommand();
-        setVersion.CommandText = "PRAGMA user_version = 1;";
+        setVersion.CommandText = "PRAGMA user_version = 3;";
         setVersion.ExecuteNonQuery();
+    }
+
+    private static bool HasColumn(SqliteConnection connection, string table, string column)
+    {
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = $"PRAGMA table_info({table});";
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            if (string.Equals(reader.GetString(1), column, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     public const string Schema = """
@@ -92,7 +137,23 @@ public sealed class Database
           file_modified_at TEXT,
           added_at TEXT NOT NULL DEFAULT (datetime('now')),
           has_cover INTEGER NOT NULL DEFAULT 0,
-          cover_source TEXT NOT NULL DEFAULT 'none'
+          cover_source TEXT NOT NULL DEFAULT 'none',
+          play_count INTEGER NOT NULL DEFAULT 0,
+          total_play_ms INTEGER NOT NULL DEFAULT 0,
+          last_played_at TEXT,
+          audio_key TEXT NOT NULL DEFAULT ''
+        );
+        CREATE TABLE IF NOT EXISTS play_history(
+          day TEXT NOT NULL,             -- YYYY-MM-DD
+          song_id INTEGER NOT NULL REFERENCES songs(id) ON DELETE CASCADE,
+          play_count INTEGER NOT NULL DEFAULT 0,
+          play_ms INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY(day, song_id)
+        );
+        CREATE TABLE IF NOT EXISTS app_launches(
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          launch_at TEXT NOT NULL,
+          type TEXT NOT NULL DEFAULT 'start'   -- start=启动, close=关闭
         );
         CREATE TABLE IF NOT EXISTS playlists(
           id INTEGER PRIMARY KEY AUTOINCREMENT,

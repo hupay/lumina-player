@@ -15,6 +15,19 @@ public partial class App : Application
     /// <summary>平台特有接线（托盘/媒体键等），由 Desktop 头注入，在窗口创建后调用。</summary>
     public static Action<IClassicDesktopStyleApplicationLifetime>? PlatformSetup { get; set; }
 
+    /// <summary>平台文件夹/图片选择器（SAF 等）。Desktop 用 MainWindow 自带的 StorageProvider 版，不设置；Android 头注入 SAF 版供 MainView 使用。</summary>
+    public static Func<Task<string?>>? PickFolder { get; set; }
+    public static Func<Task<string?>>? PickImage { get; set; }
+
+    /// <summary>Android 返回键处理（关遮罩/回退页面/退出），由 MainView 注册。</summary>
+    public static Action? BackRequested { get; set; }
+
+    /// <summary>请求退出（Android 结束 Activity），由平台头注入。</summary>
+    public static Action? ExitRequested { get; set; }
+
+    /// <summary>是否移动端（Android）。视图据此切换紧凑布局（x:Static 引用）。</summary>
+    public static bool IsMobile { get; set; }
+
     public override void Initialize()
     {
         AvaloniaXamlLoader.Load(this);
@@ -28,8 +41,21 @@ public partial class App : Application
             desktop.MainWindow = new MainWindow();
             // 退出时保底保存播放历史（位置/队列/播放模式）
             desktop.Exit += (_, _) =>
+            {
                 (desktop.MainWindow?.DataContext as MainViewModel)?.SavePlaybackStateNow();
+                Services?.Stats.RecordClose(); // 记录关闭（日历黑点）
+            };
             PlatformSetup?.Invoke(desktop);
+        }
+        // Android：Avalonia 12 用 IActivityApplicationLifetime（Activity 可多次重建，故用工厂）
+        else if (ApplicationLifetime is IActivityApplicationLifetime activityLifetime)
+        {
+            activityLifetime.MainViewFactory = () => new MainView();
+        }
+        // iOS 等其他单视图平台
+        else if (ApplicationLifetime is ISingleViewApplicationLifetime singleView)
+        {
+            singleView.MainView = new MainView();
         }
 
         base.OnFrameworkInitializationCompleted();

@@ -58,3 +58,46 @@ public sealed class NotNullToBoolConverter : IValueConverter
     public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
         => throw new NotSupportedException();
 }
+
+/// <summary>毫秒长整型 → 时长文本（x小时y分 / x分y秒）。</summary>
+public sealed class MsToTimeConverter : IValueConverter
+{
+    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        var ms = value is long l ? l : 0;
+        var span = TimeSpan.FromMilliseconds(ms);
+        return span.TotalHours >= 1 ? $"{(int)span.TotalHours}:{span.Minutes:00}:{span.Seconds:00}"
+            : $"{span.Minutes}:{span.Seconds:00}";
+    }
+
+    public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
+        => throw new NotSupportedException();
+}
+
+/// <summary>桌面尺寸 → 移动端紧凑尺寸（parameter 为桌面值，移动端 ×0.6）。用于 CD 盘/卡片等固定尺寸元素。</summary>
+public sealed class MobileSizeConverter : IValueConverter
+{
+    private const double MobileScale = 0.6;
+
+    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        if (parameter is not string s || !double.TryParse(s, NumberStyles.Float, culture, out var desktop))
+        {
+            return value;
+        }
+        return MusicPlayer.App.App.IsMobile ? desktop * MobileScale : desktop;
+    }
+
+    public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
+        => throw new NotSupportedException();
+}
+
+/// <summary>平台可见性：parameter 为 "mobile" / "desktop"，对应 App.IsMobile 决定可见。用于桌面/移动端切换同一元素。</summary>
+public sealed class PlatformVisibilityConverter : IValueConverter
+{
+    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+        => (parameter as string) == (MusicPlayer.App.App.IsMobile ? "mobile" : "desktop");
+
+    public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
+        => throw new NotSupportedException();
+}

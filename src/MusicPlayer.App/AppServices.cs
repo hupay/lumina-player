@@ -2,6 +2,7 @@ using MusicPlayer.Core.Data;
 using MusicPlayer.Core.MediaLibrary;
 using MusicPlayer.Core.Online;
 using MusicPlayer.Core.Playback;
+using MusicPlayer.Core.Stats;
 
 namespace MusicPlayer;
 
@@ -21,4 +22,8 @@ public sealed record AppServices(
     EnrichmentService Enrichment,
     PlayerController Player,
     LibraryWatcher LibraryWatcher,
-    ArtistImageService ArtistImages);
+    ArtistImageService ArtistImages,
+    StatsRecorder Stats,
+    StatsRepo StatsQuery,
+    BackupService Backup,
+    ILanSync Lan);

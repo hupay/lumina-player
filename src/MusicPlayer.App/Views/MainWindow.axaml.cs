@@ -12,7 +12,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        DataContext = new MainViewModel(AppType.Services!, PickFolderAsync, PickImageAsync);
+        DataContext = new MainViewModel(AppType.Services!, PickFolderAsync, PickImageAsync, PickZipAsync);
     }
 
     public MiniPlayerWindow? Mini { get; private set; }
@@ -56,6 +56,17 @@ public partial class MainWindow : Window
             [
                 new FilePickerFileType("图片") { Patterns = ["*.jpg", "*.jpeg", "*.png", "*.webp", "*.bmp"] }
             ]
+        });
+        return picked.FirstOrDefault()?.TryGetLocalPath();
+    }
+
+    private async Task<string?> PickZipAsync()
+    {
+        var picked = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "选择数据备份包",
+            AllowMultiple = false,
+            FileTypeFilter = [new FilePickerFileType("备份") { Patterns = ["*.zip"] }]
         });
         return picked.FirstOrDefault()?.TryGetLocalPath();
     }

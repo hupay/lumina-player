@@ -16,6 +16,9 @@
       <conv:BoolToBrushConverter x:Key="BoolToBrush" />
       <conv:InverseBoolConverter x:Key="InverseBool" />
       <conv:NotNullToBoolConverter x:Key="NotNullToBool" />
+      <conv:MsToTimeConverter x:Key="MsToTime" />
+      <conv:MobileSizeConverter x:Key="MobileSize" />
+      <conv:PlatformVisibilityConverter x:Key="PlatformVisibility" />
       <!-- 覆盖 Fluent Slider 轨道/滑块颜色为轻奢金 -->
       <SolidColorBrush x:Key="SliderTrackValueFill" Color="#C9A96A" />
       <SolidColorBrush x:Key="SliderTrackValueFillPointerOver" Color="#DCC391" />
@@ -43,6 +46,9 @@
     </DataTemplate>
     <DataTemplate DataType="{x:Type vm:SettingsViewModel}">
       <views:SettingsView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type vm:StatsViewModel}">
+      <views:StatsView />
     </DataTemplate>
   </Application.DataTemplates>
 </Application>

@@ -83,6 +83,14 @@ public sealed class PlayerController : IAsyncDisposable
         }
     }
 
+    /// <summary>仅当暂停时恢复播放（供媒体会话/通知栏"播放"键）。</summary>
+    public Task PlayAsync()
+        => _player.State == PlayerState.Paused ? _player.PlayAsync() : Task.CompletedTask;
+
+    /// <summary>仅当播放中时暂停（供媒体会话/通知栏"暂停"键）。</summary>
+    public Task PauseAsync()
+        => _player.State == PlayerState.Playing ? _player.PauseAsync() : Task.CompletedTask;
+
     public async Task NextAsync()
     {
         var next = Queue.MoveNextForce();

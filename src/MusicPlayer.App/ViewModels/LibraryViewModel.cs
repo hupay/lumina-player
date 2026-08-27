@@ -12,6 +12,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     private readonly AppServices _services;
     private readonly MainViewModel _main;
     private readonly Func<Task<string?>>? _pickFolder;
+    private readonly Func<Task<string?>>? _pickImage;
     private string _search = "";
     private int _tab;
     private SongItem? _selectedSong;
@@ -20,11 +21,12 @@ public sealed partial class LibraryViewModel : ObservableObject
     private PlaylistItem? _selectedPlaylist;
     private PlaylistItem? _addToPlaylistTarget;
 
-    public LibraryViewModel(AppServices services, MainViewModel main, Func<Task<string?>>? pickFolder)
+    public LibraryViewModel(AppServices services, MainViewModel main, Func<Task<string?>>? pickFolder, Func<Task<string?>>? pickImage)
     {
         _services = services;
         _main = main;
         _pickFolder = pickFolder;
+        _pickImage = pickImage;
         Covers = new CoverLoader(services.Covers);
         SelectedSongs.CollectionChanged += (_, _) =>
         {
@@ -306,6 +308,40 @@ public sealed partial class LibraryViewModel : ObservableObject
         var result = await Task.Run(() => _services.Scanner.ScanFolder(folder));
         await Dispatcher.UIThread.InvokeAsync(Reload);
         Status = $"已导入：新增 {result.Added}，更新 {result.Updated}，跳过 {result.Skipped}";
+    }
+
+    // ============ 更换封面（用户手动设置，之后不再依赖网络采集） ============
+    [RelayCommand]
+    public async Task ChangeCoverAsync(SongItem? item)
+    {
+        if (item is null || _pickImage is null)
+        {
+            return;
+        }
+        var path = await _pickImage();
+        if (path is null)
+        {
+            return;
+        }
+
+        var bytes = await File.ReadAllBytesAsync(path);
+        if (bytes.Length == 0)
+        {
+            return;
+        }
+
+        // 保存封面文件并以"已具备封面"标记，此后在线补齐会跳过该歌
+        _services.Covers.Save(item.Id, bytes);
+        var song = _services.Songs.GetById(item.Id);
+        if (song is not null)
+        {
+            song.HasCover = true;
+            song.CoverSource = SongCoverSource.Embedded;
+            _services.Songs.Upsert(song);
+        }
+
+        Covers.Invalidate(item.Id);
+        await Dispatcher.UIThread.InvokeAsync(Reload);
     }
 
     // ============ 歌单管理 ============

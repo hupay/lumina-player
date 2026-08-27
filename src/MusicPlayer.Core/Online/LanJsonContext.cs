@@ -1,0 +1,50 @@
+using System.Text.Json.Serialization;
+
+namespace MusicPlayer.Core.Online;
+
+// 局域网同步 DTO（Web API / 对端交换用）
+public sealed class LanSongDto
+{
+    [JsonPropertyName("audioKey")] public string AudioKey { get; set; } = "";
+    [JsonPropertyName("title")] public string Title { get; set; } = "";
+    [JsonPropertyName("artist")] public string Artist { get; set; } = "";
+    [JsonPropertyName("album")] public string Album { get; set; } = "";
+    [JsonPropertyName("sizeBytes")] public long SizeBytes { get; set; }
+}
+
+public sealed class LanPlaylistDto
+{
+    [JsonPropertyName("name")] public string Name { get; set; } = "";
+    [JsonPropertyName("audioKeys")] public List<string> AudioKeys { get; set; } = [];
+}
+
+public sealed class LanStatsDto
+{
+    [JsonPropertyName("songs")] public List<LanSongStatDto> Songs { get; set; } = [];
+}
+
+public sealed class LanSongStatDto
+{
+    [JsonPropertyName("audioKey")] public string AudioKey { get; set; } = "";
+    [JsonPropertyName("playCount")] public int PlayCount { get; set; }
+    [JsonPropertyName("playMs")] public long PlayMs { get; set; }
+}
+
+public sealed class LanManifestDto
+{
+    [JsonPropertyName("songs")] public List<LanSongDto> Songs { get; set; } = [];
+    [JsonPropertyName("playlists")] public List<LanPlaylistDto> Playlists { get; set; } = [];
+    [JsonPropertyName("stats")] public LanStatsDto Stats { get; set; } = new();
+}
+
+/// <summary>Merge 响应：返回本机缺失的 audioKey（对端需上传），并告知本机已有的（对方可拉取）。</summary>
+public sealed class LanMergeResult
+{
+    [JsonPropertyName("missingHere")] public List<string> MissingHere { get; set; } = [];
+    [JsonPropertyName("haveHere")] public List<string> HaveHere { get; set; } = [];
+}
+
+[JsonSerializable(typeof(LanManifestDto))]
+[JsonSerializable(typeof(LanMergeResult))]
+[JsonSerializable(typeof(LanSongDto))]
+public sealed partial class LanJsonContext : JsonSerializerContext;

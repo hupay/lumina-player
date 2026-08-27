@@ -1,4 +1,5 @@
 using MusicPlayer.Core.Data;
+using MusicPlayer.Core.IO;
 using MusicPlayer.Core.Metadata;
 using MusicPlayer.Core.Models;
 
@@ -12,14 +13,15 @@ public sealed record ScanResult(int Added, int Updated, int Skipped, int Failed)
 
 /// <summary>
 /// 文件夹递归扫描 + 增量导入：文件 mtime/大小未变则跳过；缺失文件可选移除。
+/// 文件访问经 <see cref="IFileSystem"/>（Windows=System.IO；Android=SAF content:// URI）。
 /// </summary>
-public sealed class MediaScanner(SongRepo songs, DirectoryRepo directories, ITagReader tagReader)
+public sealed class MediaScanner(SongRepo songs, DirectoryRepo directories, ITagReader tagReader, IFileSystem fs)
 {
     private static readonly string[] SupportedExtensions = [".mp3", ".wav", ".flac", ".m4a", ".aac"];
 
     public ScanResult ScanFolder(string folderPath, bool removeMissing = false)
     {
-        if (!Directory.Exists(folderPath))
+        if (!fs.DirectoryExists(folderPath))
         {
             return new ScanResult(0, 0, 0, 0);
         }
@@ -33,25 +35,24 @@ public sealed class MediaScanner(SongRepo songs, DirectoryRepo directories, ITag
 
         foreach (var file in EnumerateAudioFiles(folderPath))
         {
-            seen.Add(file);
-            var info = new FileInfo(file);
-            if (existing.TryGetValue(file, out var prev)
-                && prev.SizeBytes == info.Length
-                && prev.FileModifiedAt == info.LastWriteTimeUtc)
+            seen.Add(file.Path);
+            if (existing.TryGetValue(file.Path, out var prev)
+                && prev.SizeBytes == file.Length
+                && prev.FileModifiedAt == file.ModifiedUtc)
             {
                 skipped++;
                 continue;
             }
 
-            var tag = tagReader.Read(file);
+            var tag = tagReader.Read(file.Path);
             if (tag is null)
             {
                 failed++;
                 continue;
             }
 
-            songs.Upsert(BuildSong(file, info, tag));
-            if (existing.ContainsKey(file)) updated++; else added++;
+            songs.Upsert(BuildSong(file, tag));
+            if (existing.ContainsKey(file.Path)) updated++; else added++;
         }
 
         if (removeMissing)
@@ -69,10 +70,10 @@ public sealed class MediaScanner(SongRepo songs, DirectoryRepo directories, ITag
         return new ScanResult(added, updated, skipped, failed);
     }
 
-    private static Song BuildSong(string filePath, FileInfo info, ReadTagResult tag)
+    private static Song BuildSong(IFileEntry file, ReadTagResult tag)
         => new()
         {
-            FilePath = filePath,
+            FilePath = file.Path,
             Title = tag.Title,
             Artist = tag.Artist,
             Album = tag.Album,
@@ -82,19 +83,20 @@ public sealed class MediaScanner(SongRepo songs, DirectoryRepo directories, ITag
             Track = tag.Track,
             Disc = tag.Disc,
             DurationMs = tag.DurationMs,
-            Format = info.Extension.TrimStart('.').ToLowerInvariant(),
-            SizeBytes = info.Length,
-            FileModifiedAt = info.LastWriteTimeUtc,
+            Format = Path.GetExtension(file.Name).TrimStart('.').ToLowerInvariant(),
+            SizeBytes = file.Length,
+            FileModifiedAt = file.ModifiedUtc,
             AddedAt = DateTime.UtcNow,
             HasCover = tag.Cover is not null,
-            CoverSource = tag.Cover is not null ? SongCoverSource.Embedded : SongCoverSource.None
+            CoverSource = tag.Cover is not null ? SongCoverSource.Embedded : SongCoverSource.None,
+            AudioKey = AudioKeyGen.Compute(file.Path, file.Length, file.ModifiedUtc)
         };
 
-    private static IEnumerable<string> EnumerateAudioFiles(string folder)
+    private IEnumerable<IFileEntry> EnumerateAudioFiles(string folder)
     {
-        foreach (var file in Directory.EnumerateFiles(folder, "*.*", SearchOption.AllDirectories))
+        foreach (var file in fs.EnumerateFiles(folder, recursive: true))
         {
-            if (SupportedExtensions.Contains(System.IO.Path.GetExtension(file).ToLowerInvariant()))
+            if (SupportedExtensions.Contains(Path.GetExtension(file.Name).ToLowerInvariant()))
             {
                 yield return file;
             }

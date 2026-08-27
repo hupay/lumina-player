@@ -3,16 +3,21 @@ using MusicPlayer.Core.Models;
 using MusicPlayer.Core.Playback;
 using NAudio.Wave;
 
+// WasapiOut 虽被官方弃用（推荐 WasapiPlayer），但它保证逐块调用 provider.Read，是频谱分析工作的前提。
+#pragma warning disable CS0618
+
 namespace MusicPlayer.Desktop.Audio;
 
 /// <summary>
 /// Windows 音频实现：Media Foundation 系统解码（MP3/WAV/FLAC/AAC）+ WASAPI 输出。
-/// 信号链：MediaFoundationReader → Volume → EQ(5段) → SpectrumAnalyzer → WasapiPlayer。
+/// 信号链：MediaFoundationReader → Volume → EQ(5段) → SpectrumAnalyzer → WasapiOut。
+/// 用 WasapiOut 而非 WasapiPlayer：WasapiPlayer 为 zero-copy 渲染循环，可能绕过 provider.Read，
+/// 导致 SpectrumAnalyzer 拿不到样本、频谱无数据；WasapiOut 确定逐块读取，能保障频谱采集。
 /// </summary>
 public sealed class NAudioPlayer : IAudioPlayer, ISpectrumSource, IEqualizer
 {
     private MediaFoundationReader? _reader;
-    private WasapiPlayer? _output;
+    private WasapiOut? _output;   // 用 WasapiOut 保障频谱采样（WasapiPlayer zero-copy 会跳过 Read）
     private EqFilter? _eq;
     private float _volume = 0.8f;
     private bool _manualStop;
@@ -62,8 +67,10 @@ public sealed class NAudioPlayer : IAudioPlayer, ISpectrumSource, IEqualizer
         var spectrum = new SpectrumAnalyzer(_eq);
         spectrum.SpectrumUpdated += (_, e) => SpectrumUpdated?.Invoke(this, e);
 
-        var output = new WasapiPlayerBuilder().Build();
+#pragma warning disable CS0618 // WasapiOut 虽弃用，但保证逐块读取以支持频谱分析
+        var output = new WasapiOut();
         output.Init(spectrum.ToWaveProvider());
+#pragma warning restore CS0618
         output.Volume = _volume;
         output.PlaybackStopped += OnPlaybackStopped;
         _output = output;

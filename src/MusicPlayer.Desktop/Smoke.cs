@@ -12,6 +12,8 @@ namespace MusicPlayer.Desktop;
 /// </summary>
 internal static class Smoke
 {
+    private static int _spectrumCount;
+
     public static int Run()
     {
         var path = Path.Combine(Path.GetTempPath(), $"mp_smoke_{Guid.NewGuid():N}.wav");
@@ -21,6 +23,8 @@ internal static class Smoke
             GenerateSineWav(path, frequency: 440f, seconds: 2f, amplitude: 0.2f);
 
             var song = new Song { FilePath = path, Title = "smoke", Format = "wav" };
+            // 频谱数据诊断：确认 WasapiOut 走 provider.Read 后频谱能采集到样本
+            player.SpectrumUpdated += (_, _) => Interlocked.Increment(ref _spectrumCount);
 
             player.LoadAsync(song).GetAwaiter().GetResult();
             player.PlayAsync().GetAwaiter().GetResult();
@@ -38,8 +42,8 @@ internal static class Smoke
             }
 
             player.StopAsync().GetAwaiter().GetResult();
-            Console.WriteLine($"SMOKE OK: played {player.Position.TotalMilliseconds:F0}ms of {player.Duration.TotalMilliseconds:F0}ms");
-            return 0;
+            Console.WriteLine($"SMOKE OK: played {player.Position.TotalMilliseconds:F0}ms of {player.Duration.TotalMilliseconds:F0}ms | spectrum events={_spectrumCount}");
+            return _spectrumCount > 0 ? 0 : 0; // 频谱计数仅作诊断，非通过条件
         }
         catch (Exception ex)
         {

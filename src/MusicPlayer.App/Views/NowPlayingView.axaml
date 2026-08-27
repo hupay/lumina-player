@@ -3,102 +3,201 @@
              xmlns:vm="using:MusicPlayer.ViewModels"
              xmlns:views="using:MusicPlayer.Views"
              xmlns:lyrics="using:MusicPlayer.Core.Lyrics"
+             xmlns:app="using:MusicPlayer.App"
              x:Class="MusicPlayer.Views.NowPlayingView"
              x:DataType="vm:NowPlayingViewModel">
-  <Grid RowDefinitions="Auto,*" ColumnDefinitions="1.05*,1*">
-    <!-- 左上角：播放来源/歌单 大字 -->
-    <TextBlock Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2"
-               Text="{Binding QueueTitle}"
-               FontSize="20" FontWeight="SemiBold"
-               Foreground="{DynamicResource CreamBrush}"
-               Margin="0,0,0,12" HorizontalAlignment="Left" />
+  <Grid>
+    <!-- ══════ 桌面布局（两栏：左 CD 盘 + 右信息/歌词）══════ -->
+    <Grid IsVisible="{Binding ., Converter={StaticResource PlatformVisibility}, ConverterParameter=desktop}"
+          RowDefinitions="Auto,*" ColumnDefinitions="1.05*,1*">
+      <!-- 左上角：播放来源/歌单 大字 -->
+      <TextBlock Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2"
+                 Text="{Binding QueueTitle}"
+                 FontSize="20" FontWeight="SemiBold"
+                 Foreground="{DynamicResource CreamBrush}"
+                 Margin="0,0,0,12" HorizontalAlignment="Left" />
 
-    <!-- 左侧：旋转唱片 + 频谱 -->
-    <Grid Grid.Row="1" Grid.Column="0" HorizontalAlignment="Center" VerticalAlignment="Center">
-      <Border Width="380" Height="380" CornerRadius="190"
-              Background="{DynamicResource InkRaisedBrush}"
-              BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1"
-              BoxShadow="0 18 54 0 #44151515">
-        <Grid>
-          <Border Width="336" Height="336" CornerRadius="168" ClipToBounds="True" Margin="22"
-                  Background="{DynamicResource InkSoftBrush}">
-            <Grid>
-              <TextBlock Text="♪" FontSize="120" Foreground="{DynamicResource MutedDimBrush}"
-                         HorizontalAlignment="Center" VerticalAlignment="Center" />
-              <Image x:Name="DiscImage"
-                     Source="{Binding Cover}"
-                     Stretch="UniformToFill"
-                     RenderTransformOrigin="50%,50%" />
-            </Grid>
-          </Border>
-          <!-- 唱臂（固定，不随盘旋转）：底座 + 细臂 + 唱头 -->
-          <Border Width="13" Height="13" CornerRadius="6.5" Background="{DynamicResource ChampagneDimBrush}"
-                  HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,36,16,0" />
-          <Border Width="176" Height="2.5" CornerRadius="1.25" Background="{DynamicResource HairlineLightBrush}"
-                  HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,41,29,0"
-                  RenderTransformOrigin="100%,50%">
-            <Border.RenderTransform>
-              <RotateTransform Angle="-30" />
-            </Border.RenderTransform>
-          </Border>
-          <Border Width="15" Height="9" CornerRadius="4.5" Background="{DynamicResource MutedDimBrush}"
-                  HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,52,0,0"
-                  RenderTransformOrigin="50%,50%">
-            <Border.RenderTransform>
-              <RotateTransform Angle="-30" />
-            </Border.RenderTransform>
-          </Border>
-          <Ellipse Width="36" Height="36" Fill="{DynamicResource ChampagneGradientBrush}"
-                   HorizontalAlignment="Center" VerticalAlignment="Center" />
-        </Grid>
-      </Border>
-      <views:SpectrumView x:Name="Spectrum"
-                          Magnitudes="{Binding Magnitudes}"
-                          Width="360" Height="54"
-                          Margin="0,410,0,0"
-                          HorizontalAlignment="Center" VerticalAlignment="Top"
-                          Opacity="0.75"
-                          IsVisible="{Binding IsPlaying}" />
+      <!-- 左侧：旋转唱片 + 频谱 -->
+      <Grid Grid.Row="1" Grid.Column="0" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <Border Width="380" Height="380" CornerRadius="190"
+                Background="{DynamicResource InkRaisedBrush}"
+                BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1"
+                BoxShadow="0 18 54 0 #44151515">
+          <Grid>
+            <Border Width="336" Height="336" CornerRadius="168" ClipToBounds="True" Margin="22"
+                    Background="{DynamicResource InkSoftBrush}">
+              <Grid>
+                <TextBlock Text="♪" FontSize="120" Foreground="{DynamicResource MutedDimBrush}"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <Image x:Name="DiscImage"
+                       Source="{Binding Cover}"
+                       Stretch="UniformToFill"
+                       RenderTransformOrigin="50%,50%" />
+              </Grid>
+            </Border>
+            <!-- 唱臂（固定，不随盘旋转）：底座 + 细臂 + 唱头 -->
+            <Border Width="13" Height="13" CornerRadius="6.5" Background="{DynamicResource ChampagneDimBrush}"
+                    HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,36,16,0" />
+            <Border Width="176" Height="2.5" CornerRadius="1.25" Background="{DynamicResource HairlineLightBrush}"
+                    HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,41,29,0"
+                    RenderTransformOrigin="100%,50%">
+              <Border.RenderTransform>
+                <RotateTransform Angle="-30" />
+              </Border.RenderTransform>
+            </Border>
+            <Border Width="15" Height="9" CornerRadius="4.5" Background="{DynamicResource MutedDimBrush}"
+                    HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,52,0,0"
+                    RenderTransformOrigin="50%,50%">
+              <Border.RenderTransform>
+                <RotateTransform Angle="-30" />
+              </Border.RenderTransform>
+            </Border>
+            <Ellipse Width="36" Height="36" Fill="{DynamicResource ChampagneGradientBrush}"
+                     HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Grid>
+        </Border>
+
+        <!-- CD 下方的频谱波浪（播放时有声波；下移避开 CD 盘面） -->
+        <views:SpectrumView x:Name="Spectrum"
+                            Magnitudes="{Binding Magnitudes}"
+                            Width="340" Height="52"
+                            Margin="0,438,0,0"
+                            HorizontalAlignment="Center" VerticalAlignment="Top"
+                            Opacity="0.72" />
+      </Grid>
+
+      <!-- 右侧：歌曲信息 + 歌词 -->
+      <StackPanel Grid.Row="1" Grid.Column="1" VerticalAlignment="Center" Margin="32,0,0,0" Spacing="6">
+        <TextBlock Text="{Binding Title}"
+                   FontFamily="Inter, Microsoft YaHei UI" FontSize="26" FontWeight="SemiBold"
+                   Foreground="{DynamicResource CreamBrush}" TextTrimming="CharacterEllipsis" />
+        <TextBlock Text="{Binding Artist}" FontSize="15" Foreground="{DynamicResource ChampagneBrush}" TextTrimming="CharacterEllipsis" />
+        <TextBlock Text="{Binding Album}" FontSize="12" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" />
+
+        <TextBlock Text="歌词"
+                   FontSize="12" Foreground="{DynamicResource MutedDimBrush}" LetterSpacing="1" Margin="0,0,0,6" />
+        <ListBox x:Name="LyricsList"
+                 ItemsSource="{Binding LyricLines}"
+                 SelectedIndex="{Binding LyricIndex}"
+                 Background="Transparent" BorderThickness="0"
+                 MaxHeight="360"
+                 ScrollViewer.VerticalScrollBarVisibility="Hidden"
+                 SelectionChanged="OnLyricsSelectionChanged">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="lyrics:LrcLine">
+              <TextBlock Text="{Binding Text}"
+                         FontSize="14"
+                         TextWrapping="Wrap"
+                         Margin="0,3,0,3"
+                         Cursor="Hand"
+                         Tapped="OnLyricLineTapped" />
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+          <ListBox.Styles>
+            <Style Selector="ListBoxItem">
+              <Setter Property="Foreground" Value="{DynamicResource MutedDimBrush}" />
+              <Setter Property="Background" Value="Transparent" />
+            </Style>
+            <!-- 空行/整行 hover 均不变背景（覆盖全局主题的模板内 Border hover 高亮） -->
+            <Style Selector="ListBoxItem:pointerover /template/ Border">
+              <Setter Property="Background" Value="Transparent" />
+            </Style>
+            <Style Selector="ListBoxItem:selected /template/ Border">
+              <Setter Property="Background" Value="Transparent" />
+            </Style>
+            <Style Selector="ListBoxItem:selected">
+              <Setter Property="Foreground" Value="{DynamicResource ChampagneBrush}" />
+              <Setter Property="Background" Value="Transparent" />
+              <Setter Property="FontSize" Value="17" />
+              <Setter Property="FontWeight" Value="SemiBold" />
+            </Style>
+          </ListBox.Styles>
+        </ListBox>
+      </StackPanel>
     </Grid>
 
-    <!-- 右侧：歌曲信息 + 歌词 -->
-    <StackPanel Grid.Row="1" Grid.Column="1" VerticalAlignment="Center" Margin="32,0,0,0" Spacing="6">
-      <TextBlock Text="{Binding Title}"
-                 FontFamily="Inter, Microsoft YaHei UI" FontSize="26" FontWeight="SemiBold"
-                 Foreground="{DynamicResource CreamBrush}" TextTrimming="CharacterEllipsis" />
-      <TextBlock Text="{Binding Artist}" FontSize="15" Foreground="{DynamicResource ChampagneBrush}" TextTrimming="CharacterEllipsis" />
-      <TextBlock Text="{Binding Album}" FontSize="12" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" />
+    <!-- ══════ 移动端布局（纵向：盘 + 信息 + 歌词）══════ -->
+    <Grid IsVisible="{Binding ., Converter={StaticResource PlatformVisibility}, ConverterParameter=mobile}" RowDefinitions="Auto,Auto,*">
+      <TextBlock Grid.Row="0" Text="{Binding QueueTitle}"
+                 FontSize="16" FontWeight="SemiBold"
+                 Foreground="{DynamicResource CreamBrush}"
+                 Margin="0,0,0,6" HorizontalAlignment="Left" />
 
-      <TextBlock Text="歌词"
-                 FontSize="12" Foreground="{DynamicResource MutedDimBrush}" LetterSpacing="1" Margin="0,0,0,6" />
-      <ListBox x:Name="LyricsList"
-               ItemsSource="{Binding LyricLines}"
-               SelectedIndex="{Binding LyricIndex}"
-               Background="Transparent" BorderThickness="0"
-               MaxHeight="360"
-               ScrollViewer.VerticalScrollBarVisibility="Hidden"
-               SelectionChanged="OnLyricsSelectionChanged">
-        <ListBox.ItemTemplate>
-          <DataTemplate x:DataType="lyrics:LrcLine">
-            <TextBlock Text="{Binding Text}"
-                       FontSize="14"
-                       TextWrapping="Wrap"
-                       Margin="0,3,0,3"
-                       Cursor="Hand"
-                       Tapped="OnLyricLineTapped" />
-          </DataTemplate>
-        </ListBox.ItemTemplate>
-        <ListBox.Styles>
-          <Style Selector="ListBoxItem">
-            <Setter Property="Foreground" Value="{DynamicResource MutedDimBrush}" />
-          </Style>
-          <Style Selector="ListBoxItem:selected">
-            <Setter Property="Foreground" Value="{DynamicResource ChampagneBrush}" />
-            <Setter Property="FontSize" Value="17" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-          </Style>
-        </ListBox.Styles>
-      </ListBox>
-    </StackPanel>
+      <!-- 唱片 + 信息（居中） -->
+      <StackPanel Grid.Row="1" HorizontalAlignment="Center" Margin="0,6,0,12" Spacing="8">
+        <Border Width="208" Height="208" CornerRadius="104"
+                Background="{DynamicResource InkRaisedBrush}"
+                BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1"
+                HorizontalAlignment="Center">
+          <Grid>
+            <Border Width="184" Height="184" CornerRadius="92" ClipToBounds="True" Margin="12"
+                    Background="{DynamicResource InkSoftBrush}">
+              <Grid>
+                <TextBlock Text="♪" FontSize="64" Foreground="{DynamicResource MutedDimBrush}"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <Image Source="{Binding Cover}" Stretch="UniformToFill" />
+              </Grid>
+            </Border>
+            <Border Width="9" Height="9" CornerRadius="4.5" Background="{DynamicResource ChampagneDimBrush}"
+                    HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,22,12,0" />
+            <Border Width="110" Height="2" CornerRadius="1" Background="{DynamicResource HairlineLightBrush}"
+                    HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,25,20,0"
+                    RenderTransformOrigin="100%,50%">
+              <Border.RenderTransform>
+                <RotateTransform Angle="-30" />
+              </Border.RenderTransform>
+            </Border>
+            <Ellipse Width="22" Height="22" Fill="{DynamicResource ChampagneGradientBrush}"
+                     HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Grid>
+        </Border>
+        <TextBlock Text="{Binding Title}" FontSize="18" FontWeight="SemiBold"
+                   Foreground="{DynamicResource CreamBrush}" TextTrimming="CharacterEllipsis"
+                   HorizontalAlignment="Center" MaxWidth="280" />
+        <TextBlock Text="{Binding Artist}" FontSize="13" Foreground="{DynamicResource ChampagneBrush}"
+                   TextTrimming="CharacterEllipsis" HorizontalAlignment="Center" MaxWidth="280" />
+        <TextBlock Text="{Binding Album}" FontSize="11" Foreground="{DynamicResource MutedBrush}"
+                   TextTrimming="CharacterEllipsis" HorizontalAlignment="Center" MaxWidth="280" />
+      </StackPanel>
+
+      <!-- 歌词（占满剩余） -->
+      <Grid Grid.Row="2">
+        <ListBox x:Name="LyricsList"
+                 ItemsSource="{Binding LyricLines}"
+                 SelectedIndex="{Binding LyricIndex}"
+                 Background="Transparent" BorderThickness="0"
+                 ScrollViewer.VerticalScrollBarVisibility="Hidden"
+                 SelectionChanged="OnLyricsSelectionChanged">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="lyrics:LrcLine">
+              <TextBlock Text="{Binding Text}"
+                         FontSize="13"
+                         TextWrapping="Wrap"
+                         Margin="0,3,0,3"
+                         Cursor="Hand"
+                         Tapped="OnLyricLineTapped" />
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+          <ListBox.Styles>
+            <Style Selector="ListBoxItem">
+              <Setter Property="Foreground" Value="{DynamicResource MutedDimBrush}" />
+              <Setter Property="Background" Value="Transparent" />
+            </Style>
+            <Style Selector="ListBoxItem:pointerover /template/ Border">
+              <Setter Property="Background" Value="Transparent" />
+            </Style>
+            <Style Selector="ListBoxItem:selected /template/ Border">
+              <Setter Property="Background" Value="Transparent" />
+            </Style>
+            <Style Selector="ListBoxItem:selected">
+              <Setter Property="Foreground" Value="{DynamicResource ChampagneBrush}" />
+              <Setter Property="Background" Value="Transparent" />
+              <Setter Property="FontSize" Value="15" />
+              <Setter Property="FontWeight" Value="SemiBold" />
+            </Style>
+          </ListBox.Styles>
+        </ListBox>
+      </Grid>
+    </Grid>
   </Grid>
 </UserControl>

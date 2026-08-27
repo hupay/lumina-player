@@ -36,11 +36,20 @@ public sealed class LibraryWatcher : IDisposable
             return;
         }
 
-        var watcher = new FileSystemWatcher(folder)
+        FileSystemWatcher watcher;
+        try
         {
-            IncludeSubdirectories = true,
-            EnableRaisingEvents = true
-        };
+            watcher = new FileSystemWatcher(folder)
+            {
+                IncludeSubdirectories = true,
+                EnableRaisingEvents = true
+            };
+        }
+        catch (PlatformNotSupportedException)
+        {
+            // Android 等无 FileSystemWatcher 的平台：静默降级为周期全量扫描（_periodic）
+            return;
+        }
         watcher.Created += (_, _) => Debounce(folder);
         watcher.Changed += (_, _) => Debounce(folder);
         watcher.Renamed += (_, _) => Debounce(folder);

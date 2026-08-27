@@ -3,6 +3,7 @@
     <Project Path="src/MusicPlayer.App/MusicPlayer.App.csproj" />
     <Project Path="src/MusicPlayer.Core/MusicPlayer.Core.csproj" />
     <Project Path="src/MusicPlayer.Desktop/MusicPlayer.Desktop.csproj" />
+    <Project Path="src/MusicPlayer.Android/MusicPlayer.Android.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/MusicPlayer.Core.Tests/MusicPlayer.Core.Tests.csproj" />

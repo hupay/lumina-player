@@ -22,6 +22,7 @@ public partial class MiniPlayerWindow : Window
         }
     }
 
+    // "打开主界面" = 恢复主界面并关闭迷你窗（合并原"退出迷你模式"，二者等价去重）
     private void OnOpenMain(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
         if (MainWindow is { } main)
@@ -29,18 +30,6 @@ public partial class MiniPlayerWindow : Window
             Dispatcher.UIThread.Post(() =>
             {
                 main.Show();
-                main.Activate();
-            });
-        }
-    }
-
-    private void OnCloseMini(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
-    {
-        if (MainWindow is { } main)
-        {
-            Dispatcher.UIThread.Post(() =>
-            {
-                main.Show(); // 退出迷你模式恢复主界面
                 main.Activate();
             });
         }

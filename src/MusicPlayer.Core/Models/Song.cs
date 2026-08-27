@@ -19,6 +19,12 @@ public sealed class Song
     public DateTime AddedAt { get; set; }
     public bool HasCover { get; set; }
     public SongCoverSource CoverSource { get; set; }
+    public int PlayCount { get; set; }
+    public long TotalPlayMs { get; set; }
+    public DateTime? LastPlayedAt { get; set; }
+
+    /// <summary>跨端内容标识：由 path+size+mtime 哈希得到，用于歌单/同步在两端可靠关联同一首歌（即使本地 id 不同）。</summary>
+    public string AudioKey { get; set; } = "";
 
     public string DisplayTitle =>
         string.IsNullOrWhiteSpace(Title) ? System.IO.Path.GetFileNameWithoutExtension(FilePath) : Title;

@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:MusicPlayer.ViewModels"
+             xmlns:app="using:MusicPlayer.App"
              x:Class="MusicPlayer.Views.SettingsView"
              x:Name="Root"
              x:DataType="vm:SettingsViewModel">
@@ -10,10 +11,11 @@
                Foreground="{DynamicResource CreamBrush}" Margin="0,0,0,16" />
 
     <ScrollViewer Grid.Row="1">
-      <Grid ColumnDefinitions="1*,1*" ColumnSpacing="18">
-        <!-- 左列 -->
+    <Grid>
+      <!-- ══ 桌面：两栏 ══ -->
+      <Grid IsVisible="{Binding ., Converter={StaticResource PlatformVisibility}, ConverterParameter=desktop}"
+            ColumnDefinitions="1*,1*" ColumnSpacing="18">
         <StackPanel Grid.Column="0" Spacing="18">
-          <!-- 扫描目录 -->
           <Border Background="{DynamicResource InkRaisedBrush}" CornerRadius="14"
                   BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1"
                   Padding="20">
@@ -41,11 +43,22 @@
                 <Button Content="打开数据目录" Padding="10,5" Command="{Binding OpenDataFolderCommand}" />
                 <Button Content="打开封面目录" Padding="10,5" Command="{Binding OpenCoversFolderCommand}" />
               </StackPanel>
+              <TextBlock Text="{Binding CurrentDataDirectory, StringFormat='当前数据目录：{0}'}" FontSize="11"
+                         Foreground="{DynamicResource MutedDimBrush}" TextWrapping="Wrap" />
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <Button Content="迁移数据目录" Padding="10,5" Command="{Binding ChangeDataDirectoryCommand}"
+                        ToolTip.Tip="把数据库/封面/歌手图复制到其他盘，缓解 C 盘占用" />
+              </StackPanel>
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <Button Content="导出数据" Padding="10,5" Command="{Binding ExportBackupCommand}"
+                        ToolTip.Tip="备份数据库+封面为 zip（不含歌曲文件）" />
+                <Button Content="导入数据" Padding="10,5" Command="{Binding ImportBackupCommand}"
+                        ToolTip.Tip="从 zip 合并歌曲/歌单/历史" />
+              </StackPanel>
               <TextBlock Text="{Binding Status}" FontSize="12" Foreground="{DynamicResource ChampagneBrush}" TextWrapping="Wrap" />
             </StackPanel>
           </Border>
 
-          <!-- 均衡器 -->
           <Border Background="{DynamicResource InkRaisedBrush}" CornerRadius="14"
                   BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1"
                   Padding="20">
@@ -81,9 +94,7 @@
           </Border>
         </StackPanel>
 
-        <!-- 右列 -->
         <StackPanel Grid.Column="1" Spacing="18">
-          <!-- 整体配色 -->
           <Border Background="{DynamicResource InkRaisedBrush}" CornerRadius="14"
                   BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1"
                   Padding="20">
@@ -119,7 +130,6 @@
             </StackPanel>
           </Border>
 
-          <!-- 背景 -->
           <Border Background="{DynamicResource InkRaisedBrush}" CornerRadius="14"
                   BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1"
                   Padding="20">
@@ -136,7 +146,6 @@
             </StackPanel>
           </Border>
 
-          <!-- 在线补齐 -->
           <Border Background="{DynamicResource InkRaisedBrush}" CornerRadius="14"
                   BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1"
                   Padding="20">
@@ -147,8 +156,196 @@
               <ToggleSwitch IsChecked="{Binding EnableOnline}" OnContent="开启" OffContent="关闭" />
             </StackPanel>
           </Border>
+
+          <Border Background="{DynamicResource InkRaisedBrush}" CornerRadius="14"
+                  BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1"
+                  Padding="20">
+            <StackPanel Spacing="12">
+              <TextBlock Text="局域网同步" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource CreamBrush}" />
+              <TextBlock Text="与手机在局域网内双向同步歌曲/歌单/统计/音乐文件。"
+                         FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding LanSyncStatus}" FontSize="12" Foreground="{DynamicResource ChampagneBrush}" />
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <Button Theme="{StaticResource ChampagneButton}" Content="开启" Padding="12,5"
+                        IsVisible="{Binding HasLanDeclined, Converter={StaticResource InverseBool}}"
+                        Command="{Binding EnableLanSyncCommand}" />
+                <Button Theme="{StaticResource ChampagneButton}" Content="重新开启" Padding="12,5"
+                        IsVisible="{Binding HasLanDeclined}"
+                        Command="{Binding EnableLanSyncCommand}"
+                        ToolTip.Tip="上次授权被拒绝，可再次点击重新授权" />
+                <Button Content="关闭" Padding="12,5" IsVisible="{Binding HasLanEnabled}"
+                        Command="{Binding DisableLanSyncCommand}" />
+              </StackPanel>
+              <TextBlock Text="开启后手机即可连接本机进行同步。"
+                         FontSize="11" Foreground="{DynamicResource MutedDimBrush}" TextWrapping="Wrap" />
+            </StackPanel>
+          </Border>
         </StackPanel>
       </Grid>
+
+      <!-- ══ 移动端：单列 ══ -->
+      <StackPanel IsVisible="{Binding ., Converter={StaticResource PlatformVisibility}, ConverterParameter=mobile}" Spacing="18">
+        <Border Background="{DynamicResource InkRaisedBrush}" CornerRadius="14"
+                BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1"
+                Padding="16">
+          <StackPanel Spacing="12">
+            <TextBlock Text="扫描目录" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource CreamBrush}" />
+            <TextBlock Text="添加的音乐文件夹会记录并后台自动监控，新增歌曲自动入库。"
+                       FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+            <ItemsControl ItemsSource="{Binding ScanFolders}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Grid ColumnDefinitions="*,Auto" Margin="0,2">
+                    <TextBlock Text="{Binding}" FontSize="12" Foreground="{DynamicResource MutedBrush}"
+                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <Button Content="✕" FontSize="11" Padding="8,3" Margin="8,0,0,0"
+                            Command="{Binding #Root.DataContext.RemoveFolderCommand}"
+                            CommandParameter="{Binding}" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,4,0,0">
+              <Button Theme="{StaticResource ChampagneButton}" Content="添加目录" Command="{Binding AddFolderCommand}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Button Content="打开数据目录" Padding="10,5" Command="{Binding OpenDataFolderCommand}" />
+              <Button Content="打开封面目录" Padding="10,5" Command="{Binding OpenCoversFolderCommand}" />
+            </StackPanel>
+            <TextBlock Text="{Binding CurrentDataDirectory, StringFormat='当前数据目录：{0}'}" FontSize="11"
+                       Foreground="{DynamicResource MutedDimBrush}" TextWrapping="Wrap" />
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Button Content="迁移数据目录" Padding="10,5" Command="{Binding ChangeDataDirectoryCommand}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Button Content="导出数据" Padding="10,5" Command="{Binding ExportBackupCommand}" />
+              <Button Content="导入数据" Padding="10,5" Command="{Binding ImportBackupCommand}" />
+            </StackPanel>
+            <TextBlock Text="{Binding Status}" FontSize="12" Foreground="{DynamicResource ChampagneBrush}" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+
+        <Border Background="{DynamicResource InkRaisedBrush}" CornerRadius="14"
+                BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1"
+                Padding="16">
+          <StackPanel Spacing="12">
+            <TextBlock Text="均衡器" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource CreamBrush}" />
+            <TextBlock Text="5 段峰形均衡器，范围 -12 ~ +12 dB。" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
+            <Grid ColumnDefinitions="64,*,70" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="10" Margin="0,4,0,0">
+              <TextBlock Grid.Row="0" Grid.Column="0" Text="低音" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
+              <Slider Grid.Row="0" Grid.Column="1" Minimum="-12" Maximum="12" Value="{Binding EqBass}" />
+              <TextBlock Grid.Row="0" Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" FontSize="11" Foreground="{DynamicResource ChampagneBrush}"
+                         Text="{Binding EqBass, StringFormat='{}{0:0.#} dB'}" />
+              <TextBlock Grid.Row="1" Grid.Column="0" Text="中低" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
+              <Slider Grid.Row="1" Grid.Column="1" Minimum="-12" Maximum="12" Value="{Binding EqLowMid}" />
+              <TextBlock Grid.Row="1" Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" FontSize="11" Foreground="{DynamicResource ChampagneBrush}"
+                         Text="{Binding EqLowMid, StringFormat='{}{0:0.#} dB'}" />
+              <TextBlock Grid.Row="2" Grid.Column="0" Text="中音" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
+              <Slider Grid.Row="2" Grid.Column="1" Minimum="-12" Maximum="12" Value="{Binding EqMid}" />
+              <TextBlock Grid.Row="2" Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" FontSize="11" Foreground="{DynamicResource ChampagneBrush}"
+                         Text="{Binding EqMid, StringFormat='{}{0:0.#} dB'}" />
+              <TextBlock Grid.Row="3" Grid.Column="0" Text="中高" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
+              <Slider Grid.Row="3" Grid.Column="1" Minimum="-12" Maximum="12" Value="{Binding EqHighMid}" />
+              <TextBlock Grid.Row="3" Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" FontSize="11" Foreground="{DynamicResource ChampagneBrush}"
+                         Text="{Binding EqHighMid, StringFormat='{}{0:0.#} dB'}" />
+              <TextBlock Grid.Row="4" Grid.Column="0" Text="高音" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
+              <Slider Grid.Row="4" Grid.Column="1" Minimum="-12" Maximum="12" Value="{Binding EqTreble}" />
+              <TextBlock Grid.Row="4" Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" FontSize="11" Foreground="{DynamicResource ChampagneBrush}"
+                         Text="{Binding EqTreble, StringFormat='{}{0:0.#} dB'}" />
+            </Grid>
+            <Button Content="重置均衡器" Command="{Binding ResetEqCommand}" HorizontalAlignment="Left"
+                    BorderBrush="{DynamicResource HairlineLightBrush}" BorderThickness="1"
+                    CornerRadius="8" Padding="12,5" />
+          </StackPanel>
+        </Border>
+
+        <Border Background="{DynamicResource InkRaisedBrush}" CornerRadius="14"
+                BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1"
+                Padding="16">
+          <StackPanel Spacing="12">
+            <TextBlock Text="整体配色" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource CreamBrush}" />
+            <TextBlock Text="切换主题色，整页配色即时生效并保存。" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
+            <ListBox ItemsSource="{Binding AccentPresets}" SelectedIndex="{Binding SelectedAccentIndex}"
+                     Background="Transparent" BorderThickness="0"
+                     SelectionChanged="OnAccentSelectionChanged">
+              <ListBox.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <WrapPanel />
+                </ItemsPanelTemplate>
+              </ListBox.ItemsPanel>
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <Ellipse Width="30" Height="30" Fill="{Binding}" Margin="4"
+                           Stroke="{DynamicResource HairlineLightBrush}" StrokeThickness="1" />
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+              <ListBox.Styles>
+                <Style Selector="ListBoxItem">
+                  <Setter Property="Padding" Value="2" />
+                  <Setter Property="Background" Value="Transparent" />
+                  <Setter Property="Cursor" Value="Hand" />
+                </Style>
+                <Style Selector="ListBoxItem:selected /template/ ContentPresenter Ellipse">
+                  <Setter Property="Stroke" Value="{DynamicResource CreamBrush}" />
+                  <Setter Property="StrokeThickness" Value="2.5" />
+                </Style>
+              </ListBox.Styles>
+            </ListBox>
+          </StackPanel>
+        </Border>
+
+        <Border Background="{DynamicResource InkRaisedBrush}" CornerRadius="14"
+                BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1"
+                Padding="16">
+          <StackPanel Spacing="12">
+            <TextBlock Text="背景" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource CreamBrush}" />
+            <ComboBox SelectedIndex="{Binding BackgroundModeIndex}">
+              <ComboBoxItem Content="无背景" />
+              <ComboBoxItem Content="跟随当前歌曲封面" />
+              <ComboBoxItem Content="自定义图片" />
+            </ComboBox>
+            <Button Content="选择背景图片" Command="{Binding ChooseBackgroundCommand}" HorizontalAlignment="Left" />
+            <TextBlock Text="背景为左侧虚化、右侧略显示的毛玻璃效果；自定义图片选择后立即生效。"
+                       FontSize="11" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+
+        <Border Background="{DynamicResource InkRaisedBrush}" CornerRadius="14"
+                BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1"
+                Padding="16">
+          <StackPanel Spacing="12">
+            <TextBlock Text="在线信息补齐" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource CreamBrush}" />
+            <TextBlock Text="封面缺失时从 iTunes / MusicBrainz 补齐封面，歌词从 LRCLib 获取，并缓存到本地。"
+                       FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+            <ToggleSwitch IsChecked="{Binding EnableOnline}" OnContent="开启" OffContent="关闭" />
+          </StackPanel>
+        </Border>
+
+        <Border Background="{DynamicResource InkRaisedBrush}" CornerRadius="14"
+                BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1"
+                Padding="16">
+          <StackPanel Spacing="12">
+            <TextBlock Text="局域网同步" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource CreamBrush}" />
+            <TextBlock Text="与手机在局域网内双向同步歌曲/歌单/统计/音乐文件。"
+                       FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding LanSyncStatus}" FontSize="12" Foreground="{DynamicResource ChampagneBrush}" />
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Button Theme="{StaticResource ChampagneButton}" Content="开启" Padding="12,5"
+                      IsVisible="{Binding HasLanDeclined, Converter={StaticResource InverseBool}}"
+                      Command="{Binding EnableLanSyncCommand}" />
+              <Button Theme="{StaticResource ChampagneButton}" Content="重新开启" Padding="12,5"
+                      IsVisible="{Binding HasLanDeclined}"
+                      Command="{Binding EnableLanSyncCommand}"
+                      ToolTip.Tip="上次授权被拒绝，可再次点击重新授权" />
+              <Button Content="关闭" Padding="12,5" IsVisible="{Binding HasLanEnabled}"
+                      Command="{Binding DisableLanSyncCommand}" />
+            </StackPanel>
+            <TextBlock Text="开启后手机即可连接本机进行同步。"
+                       FontSize="11" Foreground="{DynamicResource MutedDimBrush}" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </Grid>
     </ScrollViewer>
   </Grid>
 </UserControl>

@@ -13,29 +13,83 @@ public sealed partial class MainViewModel : ObservableObject
     private object? _currentPage;
 
     private CancellationTokenSource? _positionSaveDebounce;
+    private Song? _lastStatsSong;
+    private DateTime _statsSessionStart;
 
-    public MainViewModel(AppServices services, Func<Task<string?>>? pickFolder, Func<Task<string?>>? pickImage)
+    public MainViewModel(AppServices services, Func<Task<string?>>? pickFolder, Func<Task<string?>>? pickImage, Func<Task<string?>>? pickZip = null)
     {
         _services = services;
         Player = services.Player;
+
+        // 记录一次软件启动（统计"哪天启动过"）
+        services.Stats.RecordLaunch();
+        // 清理时钟异常产生的脏统计时长
+        try { services.Stats.Sanitize(); } catch { }
+        // 为老库歌曲补齐跨端 audio_key（供同步/备份关联）
+        try { services.Songs.BackfillAudioKeys(); } catch { }
 
         var saved = services.Settings.GetPlayback();
         ThemeService.ApplyAccent(saved.AccentColor);
 
         PlayerBar = new PlayerBarViewModel(Player, services.Settings, services.Covers, GoNowPlaying);
-        Library = new LibraryViewModel(services, this, pickFolder);
+        Library = new LibraryViewModel(services, this, pickFolder, pickImage);
         services.LibraryWatcher.LibraryChanged += () => Dispatcher.UIThread.Post(Library.Reload);
         NowPlaying = new NowPlayingViewModel(Player, services);
         Background = new BackgroundManager(services, Player);
         Background.ApplySettings(saved);
-        Settings = new SettingsViewModel(services, Library, pickFolder, pickImage, Background);
+        Settings = new SettingsViewModel(services, Library, pickFolder, pickImage, pickZip, Background);
+        Stats = new StatsViewModel(services, this);
         CurrentPage = Library;
 
         // 位置/当前歌防抖落盘：即使未退出，播放进度也持续写入，重开即可接续
         Player.PositionChanged += (_, e) => DebouncedSavePosition(e.Position);
         Player.CurrentSongChanged += (_, _) => DebouncedSavePosition(Player.Position);
+        // 播放统计采集：切歌/状态变化时累计上一首的播放时长并记录次数
+        Player.CurrentSongChanged += (_, _) => FlushStats();
+        Player.StateChanged += (_, _) =>
+        {
+            // 转入播放：记录本次播放起点；转出播放：结算这次时长
+            if (Player.State == PlayerState.Playing)
+            {
+                _statsSessionStart = DateTime.UtcNow;
+            }
+            else
+            {
+                FlushStats();
+            }
+        };
+        // 统计页实时刷新：切歌/播放状态变化时若正停留在统计页，则刷新数据
+        Player.CurrentSongChanged += (_, _) => RefreshStatsIfVisible();
+        Player.StateChanged += (_, _) => RefreshStatsIfVisible();
 
         RestorePlaybackState(saved);
+    }
+
+    private void RefreshStatsIfVisible()
+    {
+        if (IsStatsPage)
+        {
+            Dispatcher.UIThread.Post(Stats.Reload);
+        }
+    }
+
+    /// <summary>把"上一首实际播放时长"计入统计（切歌/暂停/退出时调用）。
+    /// 注意：_statsSessionStart 为 default 时表示刚开始记录，不累加（避免 now-default 产生巨时长）。</summary>
+    private void FlushStats()
+    {
+        var now = DateTime.UtcNow;
+        if (_lastStatsSong is { } song && _statsSessionStart != default)
+        {
+            var played = now - _statsSessionStart;
+            if (played > TimeSpan.Zero && played < TimeSpan.FromHours(2))
+            {
+                _services.Stats.RecordPlay(song, played);
+            }
+        }
+
+        // 开始记录新歌
+        _lastStatsSong = Player.CurrentSong;
+        _statsSessionStart = Player.State == PlayerState.Playing ? now : default;
     }
 
     private void DebouncedSavePosition(TimeSpan position)
@@ -65,6 +119,7 @@ public sealed partial class MainViewModel : ObservableObject
     public LibraryViewModel Library { get; }
     public NowPlayingViewModel NowPlaying { get; }
     public SettingsViewModel Settings { get; }
+    public StatsViewModel Stats { get; }
     public BackgroundManager Background { get; } = null!;
 
     public object? CurrentPage
@@ -79,6 +134,8 @@ public sealed partial class MainViewModel : ObservableObject
     private bool _isNowPlayingPage;
     [ObservableProperty]
     private bool _isSettingsPage;
+    [ObservableProperty]
+    private bool _isStatsPage;
 
     [RelayCommand]
     private void GoLibrary()
@@ -87,6 +144,7 @@ public sealed partial class MainViewModel : ObservableObject
         IsLibraryPage = true;
         IsNowPlayingPage = false;
         IsSettingsPage = false;
+        IsStatsPage = false;
     }
 
     [RelayCommand]
@@ -96,6 +154,7 @@ public sealed partial class MainViewModel : ObservableObject
         IsLibraryPage = false;
         IsNowPlayingPage = true;
         IsSettingsPage = false;
+        IsStatsPage = false;
     }
 
     [RelayCommand]
@@ -105,6 +164,18 @@ public sealed partial class MainViewModel : ObservableObject
         IsLibraryPage = false;
         IsNowPlayingPage = false;
         IsSettingsPage = true;
+        IsStatsPage = false;
+    }
+
+    [RelayCommand]
+    private void GoStats()
+    {
+        Stats.Reload();
+        CurrentPage = Stats;
+        IsLibraryPage = false;
+        IsNowPlayingPage = false;
+        IsSettingsPage = false;
+        IsStatsPage = true;
     }
 
     public async Task PlaySongsAsync(IReadOnlyList<Song> songs, int startIndex, string? queueTitle = null, string? queueKind = null, string? queueArg = null)
@@ -176,6 +247,8 @@ public sealed partial class MainViewModel : ObservableObject
             {
                 Player.Seek(TimeSpan.FromMilliseconds(saved.LastPositionMs));
             }
+            // 恢复播放后停在正在播放页，直观显示来源与恢复状态
+            Dispatcher.UIThread.Post(GoNowPlaying);
         });
     }
 
@@ -201,11 +274,18 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
-    private static string? QueueTitleFor(PlaybackSettings s) => s.LastQueueKind switch
+    /// <summary>按来源生成显示名（歌单/专辑/歌手带具体名称，媒体库歌曲列表显示"媒体库"）。</summary>
+    private string QueueTitleFor(PlaybackSettings s) => s.LastQueueKind switch
     {
-        "album" => "专辑",
-        "artist" => "歌手",
-        "playlist" => "歌单",
+        "album" when s.LastQueueArg is string a => $"专辑：{a.Split('|')[0]}",
+        "artist" when s.LastQueueArg is string a => $"歌手：{a}",
+        "playlist" when long.TryParse(s.LastQueueArg, out var id) => PlaylistName(id) is { } n ? $"歌单：{n}" : "歌单",
         _ => "媒体库"
     };
+
+    private string? PlaylistName(long id)
+    {
+        var playlist = _services.Playlists.All().FirstOrDefault(p => p.Id == id);
+        return playlist?.Name;
+    }
 }

@@ -1,4 +1,5 @@
 using MusicPlayer.Core.Data;
+using MusicPlayer.Core.IO;
 using MusicPlayer.Core.MediaLibrary;
 
 namespace MusicPlayer.Core.Tests;
@@ -6,7 +7,7 @@ namespace MusicPlayer.Core.Tests;
 public class MediaScannerTests
 {
     private static MediaScanner NewScanner(TempDb temp)
-        => new(new SongRepo(temp.Db), new DirectoryRepo(temp.Db), new FakeTagReader());
+        => new(new SongRepo(temp.Db), new DirectoryRepo(temp.Db), new FakeTagReader(), new SystemFileSystem());
 
     [Fact]
     public void Scan_adds_new_songs()

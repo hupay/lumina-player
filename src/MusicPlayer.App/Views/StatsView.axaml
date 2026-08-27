@@ -1,0 +1,202 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:MusicPlayer.ViewModels"
+             xmlns:data="using:MusicPlayer.Core.Data"
+             x:Class="MusicPlayer.Views.StatsView"
+             x:DataType="vm:StatsViewModel">
+  <Panel>
+  <ScrollViewer>
+    <StackPanel Spacing="14" Margin="0,0,2,0">
+      <!-- 标题 + 缘分副标 -->
+      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+        <TextBlock Grid.Column="0" Text="统计"
+                   FontFamily="Inter, Microsoft YaHei UI" FontSize="24" FontWeight="SemiBold"
+                   Foreground="{DynamicResource CreamBrush}" />
+        <TextBlock Grid.Column="1" Text="{Binding FirstLaunchText}" FontSize="12"
+                   Foreground="{DynamicResource ChampagneBrush}" VerticalAlignment="Bottom"
+                   Margin="0,0,0,4" IsVisible="{Binding FirstLaunchText.Length}" />
+      </Grid>
+
+      <!-- 最爱单曲（小方块） -->
+      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+        <Border Grid.Column="1" IsVisible="{Binding FavoriteSong, Converter={StaticResource NotNullToBool}}"
+                Background="{DynamicResource InkRaisedBrush}"
+                BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1" CornerRadius="12" Padding="12,8">
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+            <Border Grid.Column="0" Width="44" Height="44" CornerRadius="8" ClipToBounds="True"
+                    Background="{DynamicResource InkSoftBrush}">
+              <Image Source="{Binding FavoriteSong.Cover}" Stretch="UniformToFill" />
+            </Border>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+              <TextBlock Text="我最爱" FontSize="10" Foreground="{DynamicResource MutedBrush}" />
+              <TextBlock Text="{Binding FavoriteSong.Title}" FontSize="13" FontWeight="SemiBold"
+                         Foreground="{DynamicResource CreamBrush}" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+            <Button Grid.Column="2" Theme="{StaticResource ChampagneButton}" Content="▶" Padding="10,5"
+                    VerticalAlignment="Center" Command="{Binding PlaySongCommand}"
+                    CommandParameter="{Binding FavoriteSong}" />
+          </Grid>
+        </Border>
+      </Grid>
+
+      <!-- 总览 -->
+      <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10">
+        <Border Grid.Column="0" Background="{DynamicResource InkRaisedBrush}" CornerRadius="12"
+                BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1" Padding="14">
+          <StackPanel Spacing="2">
+            <TextBlock Text="总播放时长" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
+            <TextBlock Text="{Binding TotalTimeText}" FontSize="20" FontWeight="SemiBold"
+                       Foreground="{DynamicResource ChampagneBrush}" />
+          </StackPanel>
+        </Border>
+        <Border Grid.Column="1" Background="{DynamicResource InkRaisedBrush}" CornerRadius="12"
+                BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1" Padding="14">
+          <StackPanel Spacing="2">
+            <TextBlock Text="累计播放次数" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
+            <TextBlock Text="{Binding TotalPlaysText}" FontSize="20" FontWeight="SemiBold"
+                       Foreground="{DynamicResource CreamBrush}" />
+            <TextBlock Text="{Binding PlaysWeekText, StringFormat='近 7 天 {0} 次'}" FontSize="11" Foreground="{DynamicResource MutedBrush}" />
+          </StackPanel>
+        </Border>
+        <Border Grid.Column="2" Background="{DynamicResource InkRaisedBrush}" CornerRadius="12"
+                BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1" Padding="14">
+          <StackPanel Spacing="2">
+            <TextBlock Text="播放过的歌曲" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
+            <TextBlock Text="{Binding SongsText}" FontSize="20" FontWeight="SemiBold"
+                       Foreground="{DynamicResource CreamBrush}" />
+            <TextBlock Text="{Binding LaunchesText, StringFormat='启动 {0}'}" FontSize="11" Foreground="{DynamicResource MutedBrush}" />
+          </StackPanel>
+        </Border>
+      </Grid>
+
+      <!-- 最多播放 / 最近播放（两列，双击播放） -->
+      <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+        <Border Grid.Column="0" Background="{DynamicResource InkRaisedBrush}" CornerRadius="12"
+                BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1" Padding="14">
+          <StackPanel Spacing="8">
+            <TextBlock Text="播放最多 TOP 10" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource CreamBrush}" />
+            <TextBlock Text="暂无数据，去听点歌吧" FontSize="12" Foreground="{DynamicResource MutedDimBrush}"
+                       IsVisible="{Binding HasTop, Converter={StaticResource InverseBool}}" />
+            <ListBox ItemsSource="{Binding TopSongs}" Background="Transparent" BorderThickness="0"
+                     IsVisible="{Binding HasTop}" DoubleTapped="OnSongDoubleTapped" x:Name="TopList">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:SongItem">
+                  <Grid ColumnDefinitions="24,*,Auto" ColumnSpacing="8">
+                    <TextBlock Text="{Binding Index}" Foreground="{DynamicResource ChampagneDimBrush}" FontSize="12" />
+                    <TextBlock Grid.Column="1" Text="{Binding Title}" Foreground="{DynamicResource CreamBrush}" FontSize="13" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="2" Text="{Binding Song.PlayCount} 次" Foreground="{DynamicResource MutedBrush}" FontSize="12" />
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </StackPanel>
+        </Border>
+        <Border Grid.Column="1" Background="{DynamicResource InkRaisedBrush}" CornerRadius="12"
+                BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1" Padding="14">
+          <StackPanel Spacing="8">
+            <TextBlock Text="最近播放" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource CreamBrush}" />
+            <TextBlock Text="暂无数据" FontSize="12" Foreground="{DynamicResource MutedDimBrush}"
+                       IsVisible="{Binding HasRecent, Converter={StaticResource InverseBool}}" />
+            <ListBox ItemsSource="{Binding RecentSongs}" Background="Transparent" BorderThickness="0"
+                     IsVisible="{Binding HasRecent}" DoubleTapped="OnSongDoubleTapped">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:SongItem">
+                  <Grid ColumnDefinitions="24,*,Auto" ColumnSpacing="8">
+                    <TextBlock Text="{Binding Index}" Foreground="{DynamicResource ChampagneDimBrush}" FontSize="12" />
+                    <TextBlock Grid.Column="1" Text="{Binding Title}" Foreground="{DynamicResource CreamBrush}" FontSize="13" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="2" Text="{Binding Artist}" Foreground="{DynamicResource MutedBrush}" FontSize="12" />
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </StackPanel>
+        </Border>
+      </Grid>
+
+      <!-- 听歌日历 -->
+      <Border Background="{DynamicResource InkRaisedBrush}" CornerRadius="12"
+              BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1" Padding="14">
+        <StackPanel Spacing="10">
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+            <Button Grid.Column="0" Content="‹" FontSize="16" Padding="12,4" Command="{Binding PrevMonthCommand}" />
+            <TextBlock Grid.Column="1" Text="{Binding CalendarTitle}" FontSize="16" FontWeight="SemiBold"
+                       Foreground="{DynamicResource CreamBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                       ToolTip.Tip="从安装之日起，按月翻看" />
+            <Button Grid.Column="2" Content="›" FontSize="16" Padding="12,4" Command="{Binding NextMonthCommand}" />
+          </Grid>
+          <TextBlock Text="● 绿点=当天启动过，○ 黑点=当天关闭过。点击某天看概括。"
+                     FontSize="11" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+          <UniformGrid Rows="1" Columns="7" Margin="0,2,0,0">
+            <TextBlock Text="一" FontSize="11" Foreground="{DynamicResource MutedDimBrush}" HorizontalAlignment="Center" />
+            <TextBlock Text="二" FontSize="11" Foreground="{DynamicResource MutedDimBrush}" HorizontalAlignment="Center" />
+            <TextBlock Text="三" FontSize="11" Foreground="{DynamicResource MutedDimBrush}" HorizontalAlignment="Center" />
+            <TextBlock Text="四" FontSize="11" Foreground="{DynamicResource MutedDimBrush}" HorizontalAlignment="Center" />
+            <TextBlock Text="五" FontSize="11" Foreground="{DynamicResource MutedDimBrush}" HorizontalAlignment="Center" />
+            <TextBlock Text="六" FontSize="11" Foreground="{DynamicResource MutedDimBrush}" HorizontalAlignment="Center" />
+            <TextBlock Text="日" FontSize="11" Foreground="{DynamicResource MutedDimBrush}" HorizontalAlignment="Center" />
+          </UniformGrid>
+          <ItemsControl ItemsSource="{Binding CalendarDays}" HorizontalAlignment="Stretch">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <UniformGrid Rows="0" Columns="7" HorizontalAlignment="Stretch" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:CalendarDay">
+                <Button Background="Transparent" BorderThickness="0" Padding="0" Cursor="Hand"
+                        HorizontalContentAlignment="Stretch" HorizontalAlignment="Stretch"
+                        Click="OnDayClick" CommandParameter="{Binding}">
+                  <Border Height="70" Margin="2"
+                          HorizontalAlignment="Stretch"
+                          Background="{DynamicResource InkSoftBrush}"
+                          CornerRadius="8"
+                          ToolTip.Tip="{Binding TopSong.DisplayTitle}">
+                    <Grid>
+                      <TextBlock Text="{Binding Day}" FontSize="11" Foreground="{DynamicResource MutedDimBrush}"
+                                 HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,4,0,0" />
+                      <Border Width="30" Height="30" CornerRadius="6" ClipToBounds="True"
+                              HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,6"
+                              Background="{DynamicResource InkSoftBrush}">
+                        <Image Source="{Binding Cover}" Stretch="UniformToFill" />
+                      </Border>
+                      <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                                  Margin="0,0,0,40">
+                        <Ellipse Width="6" Height="6" Fill="#5DA05B" IsVisible="{Binding Started}" />
+                        <Ellipse Width="6" Height="6" Fill="#3A3A42" IsVisible="{Binding Closed}" />
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+
+  <!-- 某天悬浮卡片 -->
+  <Popup IsOpen="{Binding IsDayCardOpen, Mode=TwoWay}" IsLightDismissEnabled="True" Placement="Center">
+    <Border Width="320" Background="#1D1D22" BorderBrush="#3A3A42" BorderThickness="1" CornerRadius="14"
+            Padding="18" BoxShadow="0 12 40 0 #88000000">
+      <StackPanel Spacing="12">
+        <TextBlock Text="{Binding DayTitle}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource CreamBrush}" />
+        <TextBlock Text="{Binding DaySummary}" FontSize="12" Foreground="{DynamicResource ChampagneBrush}" />
+        <ItemsControl ItemsSource="{Binding DaySongs}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="data:SongDayStat">
+              <Grid ColumnDefinitions="24,*,Auto,Auto" ColumnSpacing="8" Margin="0,3">
+                <TextBlock Grid.Column="0" Text="{Binding PlayCount}" FontSize="12" Foreground="{DynamicResource ChampagneDimBrush}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{Binding Song.DisplayTitle}" FontSize="13" Foreground="{DynamicResource CreamBrush}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="2" Text="{Binding Song.Artist}" FontSize="11" Foreground="{DynamicResource MutedBrush}" />
+                <TextBlock Grid.Column="3" Text="{Binding Song.TotalPlayMs, Converter={StaticResource MsToTime}}" FontSize="11" Foreground="{DynamicResource MutedDimBrush}" />
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Button Content="关闭" Padding="10,4" Command="{Binding CloseDayCardCommand}" HorizontalAlignment="Right" />
+      </StackPanel>
+    </Border>
+  </Popup>
+  </Panel>
+</UserControl>

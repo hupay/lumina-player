@@ -85,6 +85,15 @@
                 <TextBlock Text="设置" VerticalAlignment="Center" />
               </StackPanel>
             </ToggleButton>
+            <ToggleButton Theme="{StaticResource NavButton}"
+                          IsChecked="{Binding IsStatsPage}"
+                          Command="{Binding GoStatsCommand}"
+                          HorizontalContentAlignment="Stretch">
+              <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                <TextBlock Text="▤" FontSize="14" VerticalAlignment="Center" Width="18" TextAlignment="Center" />
+                <TextBlock Text="统计" VerticalAlignment="Center" />
+              </StackPanel>
+            </ToggleButton>
           </StackPanel>
         </Border>
 
@@ -135,6 +144,24 @@
                     Command="{Binding Library.ApplyRenameCommand}" />
           </StackPanel>
         </Grid>
+      </Border>
+    </Grid>
+
+    <!-- 删除文件夹 确认遮罩 -->
+    <Grid IsVisible="{Binding Settings.IsConfirmRemove}" Background="#88000000">
+      <Border Width="380" VerticalAlignment="Center" HorizontalAlignment="Center"
+              Background="#1D1D22" BorderBrush="#3A3A42" BorderThickness="1" CornerRadius="16"
+              Padding="20" BoxShadow="0 12 40 0 #88000000">
+        <StackPanel Spacing="14">
+          <TextBlock Text="删除扫描目录" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource CreamBrush}" />
+          <TextBlock Text="{Binding Settings.RemoveAffected, StringFormat='该目录下有 {0} 首收录歌曲，删除后它们将从媒体库移除（文件本身不会删除）。确认删除？'}"
+                     FontSize="13" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+          <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+            <Button Content="取消" Padding="14,6" Command="{Binding Settings.CancelRemoveFolderCommand}" />
+            <Button Theme="{StaticResource ChampagneButton}" Content="确认删除" Padding="18,6"
+                    Command="{Binding Settings.ConfirmRemoveFolderCommand}" />
+          </StackPanel>
+        </StackPanel>
       </Border>
     </Grid>
   </Grid>

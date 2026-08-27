@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:MusicPlayer.ViewModels"
              xmlns:models="using:MusicPlayer.Core.Models"
+             xmlns:app="using:MusicPlayer.App"
              x:Class="MusicPlayer.Views.LibraryView"
              x:DataType="vm:LibraryViewModel">
   <Grid RowDefinitions="Auto,Auto,*,Auto">
@@ -39,16 +40,36 @@
                    BorderThickness="0"
                    DoubleTapped="OnSongsDoubleTapped"
                    ScrollViewer.VerticalScrollBarVisibility="Auto">
+            <ListBox.ContextMenu>
+              <ContextMenu>
+                <MenuItem Header="更换封面" Command="{Binding ChangeCoverCommand}" CommandParameter="{Binding SelectedSong}" />
+              </ContextMenu>
+            </ListBox.ContextMenu>
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="vm:SongItem">
-                <Grid ColumnDefinitions="34,26,*,1.1*,1.1*,70" ColumnSpacing="8" Height="26">
-                  <TextBlock Grid.Column="0" Text="{Binding Index}" Foreground="{DynamicResource MutedDimBrush}" FontSize="12" VerticalAlignment="Center" />
-                  <CheckBox Grid.Column="1" IsChecked="{Binding IsSelected}" VerticalAlignment="Center" HorizontalAlignment="Center"
-                            Width="16" Height="16" MinWidth="0" MinHeight="0" Padding="0" />
-                  <TextBlock Grid.Column="2" Text="{Binding Title}" Foreground="{DynamicResource CreamBrush}" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                  <TextBlock Grid.Column="3" Text="{Binding Artist}" Foreground="{DynamicResource MutedBrush}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                  <TextBlock Grid.Column="4" Text="{Binding Album}" Foreground="{DynamicResource MutedBrush}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                  <TextBlock Grid.Column="5" Text="{Binding Duration}" Foreground="{DynamicResource MutedDimBrush}" FontSize="12" VerticalAlignment="Center" TextAlignment="Right" />
+                <Grid>
+                  <!-- 桌面行：6 列（编号/勾选/标题/歌手/专辑/时长） -->
+                  <Grid IsVisible="{Binding ., Converter={StaticResource PlatformVisibility}, ConverterParameter=desktop}"
+                        ColumnDefinitions="34,26,*,1.1*,1.1*,70" ColumnSpacing="8" Height="26">
+                    <TextBlock Grid.Column="0" Text="{Binding Index}" Foreground="{DynamicResource MutedDimBrush}" FontSize="12" VerticalAlignment="Center" />
+                    <CheckBox Grid.Column="1" IsChecked="{Binding IsSelected}" VerticalAlignment="Center" HorizontalAlignment="Center"
+                              Width="16" Height="16" MinWidth="0" MinHeight="0" Padding="0" />
+                    <TextBlock Grid.Column="2" Text="{Binding Title}" Foreground="{DynamicResource CreamBrush}" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="3" Text="{Binding Artist}" Foreground="{DynamicResource MutedBrush}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="4" Text="{Binding Album}" Foreground="{DynamicResource MutedBrush}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="5" Text="{Binding Duration}" Foreground="{DynamicResource MutedDimBrush}" FontSize="12" VerticalAlignment="Center" TextAlignment="Right" />
+                  </Grid>
+                  <!-- 移动端行：勾选 + 标题/歌手堆叠 + 时长（大触控目标） -->
+                  <Grid IsVisible="{Binding ., Converter={StaticResource PlatformVisibility}, ConverterParameter=mobile}"
+                        ColumnDefinitions="26,*,Auto" ColumnSpacing="8" Height="48">
+                    <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected}" VerticalAlignment="Center" HorizontalAlignment="Center"
+                              Width="22" Height="22" MinWidth="0" MinHeight="0" Padding="0" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                      <TextBlock Text="{Binding Title}" Foreground="{DynamicResource CreamBrush}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{Binding Artist}" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="2" Text="{Binding Duration}" Foreground="{DynamicResource MutedDimBrush}" FontSize="12" VerticalAlignment="Center" TextAlignment="Right" />
+                  </Grid>
                 </Grid>
               </DataTemplate>
             </ListBox.ItemTemplate>
@@ -58,7 +79,7 @@
           <Border Grid.Row="2" IsVisible="{Binding HasSelection}"
                   BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,1,0,0"
                   Padding="10,8" CornerRadius="0,0,14,14" Background="{DynamicResource InkSoftBrush}">
-            <Grid ColumnDefinitions="Auto,220,*,Auto" ColumnSpacing="10">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
               <TextBlock Grid.Column="0" Text="{Binding SelectedCountText}" VerticalAlignment="Center"
                          Foreground="{DynamicResource ChampagneBrush}" FontSize="12" />
               <ComboBox Grid.Column="1" ItemsSource="{Binding Playlists}"
@@ -72,10 +93,10 @@
                   </DataTemplate>
                 </ComboBox.ItemTemplate>
               </ComboBox>
-              <Button Grid.Column="3" Theme="{StaticResource ChampagneButton}" Content="加入歌单"
+              <Button Grid.Column="2" Theme="{StaticResource ChampagneButton}" Content="加入歌单"
                       IsVisible="{Binding HasPlaylists}"
                       Command="{Binding AddSelectedToPlaylistCommand}" />
-              <Button Grid.Column="3" Content="＋ 去创建歌单" FontSize="12"
+              <Button Grid.Column="2" Content="＋ 去创建歌单" FontSize="12"
                       IsVisible="{Binding HasPlaylists, Converter={StaticResource InverseBool}}"
                       Command="{Binding ShowPlaylistsCommand}" />
             </Grid>
@@ -93,10 +114,12 @@
           </ItemsControl.ItemsPanel>
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:AlbumItem">
-              <Button Background="Transparent" BorderThickness="0" Padding="0" Margin="0,0,18,18" Cursor="Hand"
+              <Button Background="Transparent" BorderThickness="0" Padding="0" Margin="0,0,14,14" Cursor="Hand"
                       Click="OnAlbumClick">
-                <StackPanel Width="158">
-                  <Border Width="158" Height="158" CornerRadius="14" ClipToBounds="True"
+                <StackPanel Width="{Binding ., Converter={StaticResource MobileSize}, ConverterParameter=158}">
+                  <Border Width="{Binding ., Converter={StaticResource MobileSize}, ConverterParameter=158}"
+                          Height="{Binding ., Converter={StaticResource MobileSize}, ConverterParameter=158}"
+                          CornerRadius="14" ClipToBounds="True"
                           Background="{DynamicResource InkSoftBrush}"
                           BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
                     <Image Source="{Binding Cover}" Stretch="UniformToFill" />
@@ -123,10 +146,12 @@
           </ItemsControl.ItemsPanel>
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:ArtistItem">
-              <Button Background="Transparent" BorderThickness="0" Padding="0" Margin="0,0,20,20" Cursor="Hand"
+              <Button Background="Transparent" BorderThickness="0" Padding="0" Margin="0,0,14,14" Cursor="Hand"
                       Click="OnArtistClick">
-                <StackPanel Width="150">
-                  <Border Width="150" Height="150" CornerRadius="75" ClipToBounds="True"
+                <StackPanel Width="{Binding ., Converter={StaticResource MobileSize}, ConverterParameter=150}">
+                  <Border Width="{Binding ., Converter={StaticResource MobileSize}, ConverterParameter=150}"
+                          Height="{Binding ., Converter={StaticResource MobileSize}, ConverterParameter=150}"
+                          CornerRadius="{Binding ., Converter={StaticResource MobileSize}, ConverterParameter=75}" ClipToBounds="True"
                           Background="{DynamicResource InkSoftBrush}"
                           BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
                     <Grid>
@@ -147,7 +172,9 @@
       </ScrollViewer>
 
       <!-- 歌单管理（编辑器） -->
-      <Grid IsVisible="{Binding IsPlaylistsTab}" ColumnDefinitions="240,*" ColumnSpacing="14">
+      <Grid IsVisible="{Binding IsPlaylistsTab}">
+      <Grid IsVisible="{Binding ., Converter={StaticResource PlatformVisibility}, ConverterParameter=desktop}"
+            ColumnDefinitions="240,*" ColumnSpacing="14">
         <Border Grid.Column="0" Background="{DynamicResource InkRaisedBrush}" CornerRadius="14"
                 BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1" Padding="14">
           <StackPanel Spacing="10">
@@ -272,6 +299,80 @@
                      HorizontalAlignment="Center" VerticalAlignment="Center" />
         </Border>
       </Grid>
+
+      <!-- 移动端：歌单列表 + 编辑器 纵向堆叠 -->
+      <Grid IsVisible="{Binding ., Converter={StaticResource PlatformVisibility}, ConverterParameter=mobile}" RowDefinitions="Auto,*" RowSpacing="10">
+        <Border Grid.Row="0" Background="{DynamicResource InkRaisedBrush}" CornerRadius="14"
+                BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1" Padding="12">
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+              <TextBlock Text="我的歌单" FontSize="14" FontWeight="SemiBold"
+                         Foreground="{DynamicResource CreamBrush}" VerticalAlignment="Center" />
+              <Button Grid.Column="1" Theme="{StaticResource IconButton}" Content="＋" FontSize="16" Padding="8,2"
+                      Command="{Binding BeginCreatePlaylistCommand}" />
+            </Grid>
+            <ListBox ItemsSource="{Binding Playlists}" SelectedItem="{Binding SelectedPlaylist}"
+                     Background="Transparent" BorderThickness="0" MaxHeight="150">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:PlaylistItem">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <TextBlock Text="{Binding Name}" FontSize="13" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding SongCount}" FontSize="11" VerticalAlignment="Center" Foreground="{DynamicResource MutedDimBrush}" />
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </StackPanel>
+        </Border>
+
+        <Border Grid.Row="1" IsVisible="{Binding HasEditor}"
+                Background="{DynamicResource InkRaisedBrush}" CornerRadius="14"
+                BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1" Padding="14">
+          <Grid RowDefinitions="Auto,Auto,*">
+            <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+              <Border Grid.Column="0" Width="56" Height="56" CornerRadius="8" ClipToBounds="True"
+                      Background="{DynamicResource InkSoftBrush}">
+                <Image Source="{Binding Editor.Cover}" Stretch="UniformToFill" />
+              </Border>
+              <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                <TextBlock Text="{Binding Editor.Name}" FontSize="15" FontWeight="SemiBold"
+                           Foreground="{DynamicResource CreamBrush}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding Editor.SongCount, StringFormat='{}{0} 首'}"
+                           FontSize="11" Foreground="{DynamicResource MutedBrush}" />
+              </StackPanel>
+              <Button Grid.Column="2" Theme="{StaticResource ChampagneButton}" Content="▶ 播放"
+                      VerticalAlignment="Center" Command="{Binding PlayCurrentPlaylistCommand}" />
+            </Grid>
+            <TextBox Grid.Row="1" PlaceholderText="搜索歌曲 / 歌手 / 专辑" Text="{Binding Editor.Search}"
+                     Margin="0,10,0,8" />
+            <ListBox Grid.Row="2" ItemsSource="{Binding Editor.Songs}"
+                     Background="Transparent" BorderThickness="0"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:EditableSongItem">
+                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                    <CheckBox Grid.Column="0" IsChecked="{Binding InPlaylist}" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                      <TextBlock Text="{Binding Title}" Foreground="{DynamicResource CreamBrush}" FontSize="13" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{Binding Artist}" Foreground="{DynamicResource MutedBrush}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="2" Text="{Binding Duration}" Foreground="{DynamicResource MutedDimBrush}" FontSize="11" VerticalAlignment="Center" />
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </Grid>
+        </Border>
+
+        <Border Grid.Row="1" IsVisible="{Binding HasEditor, Converter={StaticResource InverseBool}}"
+                Background="{DynamicResource InkRaisedBrush}" CornerRadius="14"
+                BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
+          <TextBlock Text="选择上方歌单开始编辑，或先新建一个歌单"
+                     Foreground="{DynamicResource MutedBrush}" FontSize="13"
+                     HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+      </Grid>
+    </Grid>
     </Grid>
 
     <!-- 状态栏（仅扫描等有结果时显示） -->

@@ -8,11 +8,11 @@ public sealed class SongRepo(Database db)
 {
     /// <summary>SELECT 列（含 id），顺序与 <see cref="ReadSong"/> 一一对应。</summary>
     public const string Columns =
-        "id,path,title,artist,album,album_artist,genre,year,track,disc,duration_ms,format,size_bytes,file_modified_at,added_at,has_cover,cover_source";
+        "id,path,title,artist,album,album_artist,genre,year,track,disc,duration_ms,format,size_bytes,file_modified_at,added_at,has_cover,cover_source,play_count,total_play_ms,last_played_at,audio_key";
 
     /// <summary>INSERT 列（不含自增 id），顺序与 <see cref="AddParameters"/> 一一对应。</summary>
     private const string InsertColumns =
-        "path,title,artist,album,album_artist,genre,year,track,disc,duration_ms,format,size_bytes,file_modified_at,added_at,has_cover,cover_source";
+        "path,title,artist,album,album_artist,genre,year,track,disc,duration_ms,format,size_bytes,file_modified_at,added_at,has_cover,cover_source,play_count,total_play_ms,last_played_at,audio_key";
 
     /// <summary>按 path 唯一约束 upsert，返回行 id。</summary>
     public long Upsert(Song song)
@@ -21,11 +21,12 @@ public sealed class SongRepo(Database db)
         using var cmd = conn.CreateCommand();
         cmd.CommandText = $"""
             INSERT INTO songs({InsertColumns})
-            VALUES($path,$title,$artist,$album,$album_artist,$genre,$year,$track,$disc,$duration,$format,$size,$mtime,$added,$hasCover,$coverSource)
+            VALUES($path,$title,$artist,$album,$album_artist,$genre,$year,$track,$disc,$duration,$format,$size,$mtime,$added,$hasCover,$coverSource,$playCount,$totalPlayMs,$lastPlayedAt,$audioKey)
             ON CONFLICT(path) DO UPDATE SET
               title=$title,artist=$artist,album=$album,album_artist=$album_artist,genre=$genre,
               year=$year,track=$track,disc=$disc,duration_ms=$duration,format=$format,size_bytes=$size,
-              file_modified_at=$mtime,has_cover=$hasCover,cover_source=$coverSource
+              file_modified_at=$mtime,has_cover=$hasCover,cover_source=$coverSource,
+              play_count=$playCount,total_play_ms=$totalPlayMs,last_played_at=$lastPlayedAt,audio_key=$audioKey
             RETURNING id;
             """;
         AddParameters(cmd, song);
@@ -44,6 +45,29 @@ public sealed class SongRepo(Database db)
         using var conn = db.Open();
         return Query(conn, $"SELECT {Columns} FROM songs WHERE path=$path", c => c.Parameters.AddWithValue("$path", path), ReadSong)
             .FirstOrDefault();
+    }
+
+    public Song? GetByAudioKey(string audioKey)
+    {
+        if (string.IsNullOrEmpty(audioKey)) return null;
+        using var conn = db.Open();
+        return Query(conn, $"SELECT {Columns} FROM songs WHERE audio_key=$k", c => c.Parameters.AddWithValue("$k", audioKey), ReadSong)
+            .FirstOrDefault();
+    }
+
+    /// <summary>为 audio_key 为空的在库歌曲按 path+size+mtime 回填（老库迁移/首次启用同步用）。</summary>
+    public int BackfillAudioKeys()
+    {
+        var count = 0;
+        foreach (var s in All())
+        {
+            if (s.AudioKey.Length > 0 || !File.Exists(s.FilePath)) continue;
+            var info = new FileInfo(s.FilePath);
+            s.AudioKey = AudioKeyGen.Compute(s.FilePath, info.Length, info.LastWriteTimeUtc);
+            Upsert(s);
+            count++;
+        }
+        return count;
     }
 
     public IReadOnlyList<Song> All()
@@ -192,6 +216,10 @@ public sealed class SongRepo(Database db)
         cmd.Parameters.AddWithValue("$added", s.AddedAt.ToString("o", CultureInfo.InvariantCulture));
         cmd.Parameters.AddWithValue("$hasCover", s.HasCover ? 1 : 0);
         cmd.Parameters.AddWithValue("$coverSource", s.CoverSource.ToString());
+        cmd.Parameters.AddWithValue("$playCount", s.PlayCount);
+        cmd.Parameters.AddWithValue("$totalPlayMs", s.TotalPlayMs);
+        cmd.Parameters.AddWithValue("$lastPlayedAt", s.LastPlayedAt is { } l ? l.ToString("o", CultureInfo.InvariantCulture) : DBNull.Value);
+        cmd.Parameters.AddWithValue("$audioKey", s.AudioKey ?? "");
     }
 
     private static Song ReadSong(SqliteDataReader r)
@@ -214,7 +242,11 @@ public sealed class SongRepo(Database db)
             FileModifiedAt = r.IsDBNull(13) ? null : ParseDate(r.GetString(13)),
             AddedAt = ParseDate(r.GetString(14)),
             HasCover = r.GetInt32(15) != 0,
-            CoverSource = Enum.Parse<SongCoverSource>(r.GetString(16))
+            CoverSource = Enum.Parse<SongCoverSource>(r.GetString(16)),
+            PlayCount = r.GetInt32(17),
+            TotalPlayMs = r.GetInt64(18),
+            LastPlayedAt = r.IsDBNull(19) ? null : ParseDate(r.GetString(19)),
+            AudioKey = r.IsDBNull(20) ? "" : r.GetString(20)
         };
     }
 

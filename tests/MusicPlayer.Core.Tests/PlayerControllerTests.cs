@@ -128,4 +128,56 @@ public class PlayerControllerTests
 
         Assert.Equal(gains, fake.LastEqGains);
     }
+
+    [Fact]
+    public async Task PlayAsync_resumes_when_paused()
+    {
+        var fake = new FakeAudioPlayer();
+        await using var c = new PlayerController(fake);
+
+        await c.PlaySongsAsync(Songs(1), 0);
+        await c.PauseAsync();
+        Assert.Equal(PlayerState.Paused, c.State);
+
+        await c.PlayAsync();
+        Assert.Equal(PlayerState.Playing, c.State);
+    }
+
+    [Fact]
+    public async Task PlayAsync_noop_when_playing()
+    {
+        var fake = new FakeAudioPlayer();
+        await using var c = new PlayerController(fake);
+
+        await c.PlaySongsAsync(Songs(1), 0);
+        Assert.Equal(PlayerState.Playing, c.State);
+
+        await c.PlayAsync(); // 已是播放态，不应切到暂停
+        Assert.Equal(PlayerState.Playing, c.State);
+    }
+
+    [Fact]
+    public async Task PauseAsync_pauses_when_playing()
+    {
+        var fake = new FakeAudioPlayer();
+        await using var c = new PlayerController(fake);
+
+        await c.PlaySongsAsync(Songs(1), 0);
+        await c.PauseAsync();
+
+        Assert.Equal(PlayerState.Paused, c.State);
+    }
+
+    [Fact]
+    public async Task PauseAsync_noop_when_paused()
+    {
+        var fake = new FakeAudioPlayer();
+        await using var c = new PlayerController(fake);
+
+        await c.PlaySongsAsync(Songs(1), 0);
+        await c.PauseAsync();
+        await c.PauseAsync(); // 已是暂停态，不应恢复播放
+
+        Assert.Equal(PlayerState.Paused, c.State);
+    }
 }

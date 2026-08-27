@@ -13,15 +13,17 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly LibraryViewModel _library;
     private readonly Func<Task<string?>>? _pickFolder;
     private readonly Func<Task<string?>>? _pickImage;
+    private readonly Func<Task<string?>>? _pickZip;
     private readonly BackgroundManager _background;
     private string _status = "";
 
-    public SettingsViewModel(AppServices services, LibraryViewModel library, Func<Task<string?>>? pickFolder, Func<Task<string?>>? pickImage, BackgroundManager background)
+    public SettingsViewModel(AppServices services, LibraryViewModel library, Func<Task<string?>>? pickFolder, Func<Task<string?>>? pickImage, Func<Task<string?>>? pickZip, BackgroundManager background)
     {
         _services = services;
         _library = library;
         _pickFolder = pickFolder;
         _pickImage = pickImage;
+        _pickZip = pickZip;
         _background = background;
 
         var saved = services.Settings.GetPlayback();
@@ -57,6 +59,9 @@ public sealed partial class SettingsViewModel : ObservableObject
         {
             ScanFolders.Add(folder);
         }
+
+        // 局域网同步真实状态（检测防火墙规则）
+        RefreshLanStatus();
     }
 
     public ObservableCollection<string> ScanFolders { get; } = [];
@@ -208,8 +213,44 @@ public sealed partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     private void RemoveFolder(string folder)
     {
+        // 若该目录下有收录歌曲，先弹确认，避免误删
+        var affected = _services.Songs.All().Count(s => s.FilePath.StartsWith(folder, StringComparison.OrdinalIgnoreCase));
+        if (affected > 0)
+        {
+            PendingRemoveFolder = folder;
+            RemoveAffected = affected;
+            IsConfirmRemove = true;
+            return;
+        }
+        DoRemoveFolder(folder);
+    }
+
+    private void DoRemoveFolder(string folder)
+    {
         _services.Directories.Delete(folder);
         ScanFolders.Remove(folder);
+    }
+
+    [ObservableProperty] private bool _isConfirmRemove;
+    [ObservableProperty] private string? _pendingRemoveFolder;
+    [ObservableProperty] private int _removeAffected;
+
+    [RelayCommand]
+    private void ConfirmRemoveFolder()
+    {
+        if (PendingRemoveFolder is { } f)
+        {
+            DoRemoveFolder(f);
+        }
+        CancelRemoveFolder();
+        _library.Reload();
+    }
+
+    [RelayCommand]
+    private void CancelRemoveFolder()
+    {
+        IsConfirmRemove = false;
+        PendingRemoveFolder = null;
     }
 
     [RelayCommand]
@@ -217,6 +258,117 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     [RelayCommand]
     private void OpenCoversFolder() => OpenExplorer(Path.Combine(_services.DataFolder, "covers"));
+
+    // ============ 迁移数据目录（防 C 盘满） ============
+    [RelayCommand]
+    private async Task ChangeDataDirectoryAsync()
+    {
+        if (_pickFolder is null)
+        {
+            return;
+        }
+        var newDir = await _pickFolder();
+        if (newDir is null)
+        {
+            return;
+        }
+        Status = $"正在迁移到 {newDir} ...";
+        await Task.Run(() => MusicPlayer.Core.Data.DataDirectoryStore.MigrateTo(newDir));
+        Status = $"已迁移到 {newDir}，重启应用后生效";
+    }
+
+    public string CurrentDataDirectory => MusicPlayer.Core.Data.DataDirectoryStore.GetDataDir();
+
+    // ============ 局域网同步（Windows 防火墙入站放行；绿色软件，UAC 拒绝可重试） ============
+    private const int LanPort = 52301; // 与 Desktop LanSyncService.Port 一致
+    public string LanSyncStatus => LanRulePresent
+        ? $"已开启（端口 {LanPort}）"
+        : "未开启";
+
+    private bool _lanRulePresent;
+    public bool LanRulePresent
+    {
+        get => _lanRulePresent;
+        private set
+        {
+            _lanRulePresent = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(LanSyncStatus));
+            OnPropertyChanged(nameof(HasLanEnabled));
+            OnPropertyChanged(nameof(HasLanDeclined));
+        }
+    }
+
+    public bool HasLanEnabled => LanRulePresent;
+    public bool HasLanDeclined => !LanRulePresent && LanDeclinedOnce;
+
+    [ObservableProperty] private bool _lanDeclinedOnce;
+
+    [RelayCommand]
+    private void RefreshLanStatus()
+    {
+        LanRulePresent = _services.Lan.RuleExists();
+        LanDeclinedOnce = _services.Settings.Get("lan_sync_declined") == "1";
+    }
+
+    [RelayCommand]
+    private void EnableLanSync()
+    {
+        var ok = _services.Lan.TryEnable();
+        if (ok)
+        {
+            LanRulePresent = true;
+            LanDeclinedOnce = false;
+            _services.Settings.Set("lan_sync_declined", "0");
+            Status = "局域网同步已开启，手机可通过 UDP 广播发现本机";
+        }
+        else
+        {
+            // 用户拒绝 UAC 或失败：记录，但不锁死，仍可再次点击重试
+            LanDeclinedOnce = true;
+            _services.Settings.Set("lan_sync_declined", "1");
+            Status = "未授权（UAC 被拒绝）。可再次点击「开启局域网同步」重新授权";
+        }
+        OnPropertyChanged(nameof(HasLanDeclined));
+    }
+
+    [RelayCommand]
+    private void DisableLanSync()
+    {
+        _services.Lan.TryDisable();
+        LanRulePresent = false;
+        OnPropertyChanged(nameof(HasLanEnabled));
+        OnPropertyChanged(nameof(HasLanDeclined));
+        Status = "局域网同步已关闭";
+    }
+
+    // ============ 数据导出 / 导入（zip，仅元数据+封面，不含歌曲文件） ============
+    [RelayCommand]
+    private async Task ExportBackupAsync()
+    {
+        var backupDir = Path.Combine(_services.DataFolder, "backup");
+        Directory.CreateDirectory(backupDir);
+        var zip = Path.Combine(backupDir, $"musicplayer_{DateTime.Now:yyyyMMdd_HHmmss}.zip");
+        _services.Backup.Export(zip);
+        Status = $"已导出到 {zip}（仅数据库+封面，不含歌曲文件）";
+    }
+
+    [RelayCommand]
+    private async Task ImportBackupAsync()
+    {
+        if (_pickZip is null)
+        {
+            return;
+        }
+        var zip = await _pickZip();
+        if (zip is null)
+        {
+            return;
+        }
+        var count = await Task.Run(() => _services.Backup.Import(zip));
+        _library.Reload();
+        Status = $"已导入 {count} 首歌（歌单已合并；对端缺失的歌曲请重新扫描目录导入）";
+    }
 
     private static void OpenExplorer(string path)
     {
