@@ -19,6 +19,8 @@
       <conv:MsToTimeConverter x:Key="MsToTime" />
       <conv:MobileSizeConverter x:Key="MobileSize" />
       <conv:PlatformVisibilityConverter x:Key="PlatformVisibility" />
+      <conv:PlatformModalAlignmentConverter x:Key="PlatformModalAlignment" />
+      <conv:ModalMarginConverter x:Key="ModalMargin" />
       <!-- 覆盖 Fluent Slider 轨道/滑块颜色为轻奢金 -->
       <SolidColorBrush x:Key="SliderTrackValueFill" Color="#C9A96A" />
       <SolidColorBrush x:Key="SliderTrackValueFillPointerOver" Color="#DCC391" />

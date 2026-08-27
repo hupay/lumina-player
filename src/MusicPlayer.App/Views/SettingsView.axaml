@@ -180,6 +180,27 @@
                          FontSize="11" Foreground="{DynamicResource MutedDimBrush}" TextWrapping="Wrap" />
             </StackPanel>
           </Border>
+
+          <!-- 关于（桌面）：左信息 + 右上角公众号二维码 -->
+          <Border Background="{DynamicResource InkRaisedBrush}" CornerRadius="14"
+                  BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1"
+                  Padding="20">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+              <StackPanel Grid.Column="0" Spacing="8" VerticalAlignment="Center">
+                <TextBlock Text="关于" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource CreamBrush}" />
+                <TextBlock Text="{Binding AboutName}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource CreamBrush}" />
+                <TextBlock Text="{Binding AboutAuthor}" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
+                <TextBlock Text="{Binding AboutTeam}" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
+                <TextBlock Text="{Binding AboutContact}" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
+                <TextBlock Text="{Binding AboutLicense}" FontSize="11" Foreground="{DynamicResource MutedDimBrush}" TextWrapping="Wrap" />
+              </StackPanel>
+              <Border Grid.Column="1" Width="120" Height="120" CornerRadius="10" ClipToBounds="True"
+                      Background="White" VerticalAlignment="Top"
+                      ToolTip.Tip="扫码关注公众号「编程之悟」">
+                <Image Source="avares://MusicPlayer.App/Assets/wechat_qr.jpg" Stretch="UniformToFill" />
+              </Border>
+            </Grid>
+          </Border>
         </StackPanel>
       </Grid>
 
@@ -342,6 +363,25 @@
             </StackPanel>
             <TextBlock Text="开启后手机即可连接本机进行同步。"
                        FontSize="11" Foreground="{DynamicResource MutedDimBrush}" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+
+        <!-- 关于（移动端）：信息 + 居中二维码 -->
+        <Border Background="{DynamicResource InkRaisedBrush}" CornerRadius="14"
+                BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1"
+                Padding="16">
+          <StackPanel Spacing="10">
+            <TextBlock Text="关于" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource CreamBrush}" />
+            <TextBlock Text="{Binding AboutName}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource CreamBrush}" />
+            <TextBlock Text="{Binding AboutAuthor}" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
+            <TextBlock Text="{Binding AboutTeam}" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
+            <TextBlock Text="{Binding AboutContact}" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
+            <TextBlock Text="{Binding AboutLicense}" FontSize="11" Foreground="{DynamicResource MutedDimBrush}" TextWrapping="Wrap" />
+            <Border Width="150" Height="150" CornerRadius="10" ClipToBounds="True"
+                    Background="White" HorizontalAlignment="Center" Margin="0,6,0,0"
+                    ToolTip.Tip="扫码关注公众号「编程之悟」">
+              <Image Source="avares://MusicPlayer.App/Assets/wechat_qr.jpg" Stretch="UniformToFill" />
+            </Border>
           </StackPanel>
         </Border>
       </StackPanel>

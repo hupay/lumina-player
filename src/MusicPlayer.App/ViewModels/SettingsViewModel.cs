@@ -279,6 +279,13 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public string CurrentDataDirectory => MusicPlayer.Core.Data.DataDirectoryStore.GetDataDir();
 
+    // ============ 关于（版权 / 作者 / 联系） ============
+    public string AboutName => "MusicPlayer · 轻奢风音乐播放器";
+    public string AboutAuthor => "作者：流沙";
+    public string AboutTeam => "团队：公众号「编程之悟」";
+    public string AboutContact => "联系：346945297@qq.com";
+    public string AboutLicense => "许可：MIT License © 2026 流沙（公众号：编程之悟）";
+
     // ============ 局域网同步（Windows 防火墙入站放行；绿色软件，UAC 拒绝可重试） ============
     private const int LanPort = 52301; // 与 Desktop LanSyncService.Port 一致
     public string LanSyncStatus => LanRulePresent

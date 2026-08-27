@@ -43,6 +43,7 @@
             <ListBox.ContextMenu>
               <ContextMenu>
                 <MenuItem Header="更换封面" Command="{Binding ChangeCoverCommand}" CommandParameter="{Binding SelectedSong}" />
+                <MenuItem Header="从媒体库移除" Command="{Binding DeleteSongCommand}" CommandParameter="{Binding SelectedSong}" />
               </ContextMenu>
             </ListBox.ContextMenu>
             <ListBox.ItemTemplate>
@@ -328,7 +329,7 @@
         <Border Grid.Row="1" IsVisible="{Binding HasEditor}"
                 Background="{DynamicResource InkRaisedBrush}" CornerRadius="14"
                 BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1" Padding="14">
-          <Grid RowDefinitions="Auto,Auto,*">
+          <Grid RowDefinitions="Auto,*">
             <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
               <Border Grid.Column="0" Width="56" Height="56" CornerRadius="8" ClipToBounds="True"
                       Background="{DynamicResource InkSoftBrush}">
@@ -343,9 +344,7 @@
               <Button Grid.Column="2" Theme="{StaticResource ChampagneButton}" Content="▶ 播放"
                       VerticalAlignment="Center" Command="{Binding PlayCurrentPlaylistCommand}" />
             </Grid>
-            <TextBox Grid.Row="1" PlaceholderText="搜索歌曲 / 歌手 / 专辑" Text="{Binding Editor.Search}"
-                     Margin="0,10,0,8" />
-            <ListBox Grid.Row="2" ItemsSource="{Binding Editor.Songs}"
+            <ListBox Grid.Row="1" ItemsSource="{Binding Editor.Songs}"
                      Background="Transparent" BorderThickness="0"
                      ScrollViewer.VerticalScrollBarVisibility="Auto">
               <ListBox.ItemTemplate>

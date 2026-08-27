@@ -162,8 +162,7 @@
 
       <!-- 歌词（占满剩余） -->
       <Grid Grid.Row="2">
-        <ListBox x:Name="LyricsList"
-                 ItemsSource="{Binding LyricLines}"
+        <ListBox ItemsSource="{Binding LyricLines}"
                  SelectedIndex="{Binding LyricIndex}"
                  Background="Transparent" BorderThickness="0"
                  ScrollViewer.VerticalScrollBarVisibility="Hidden"

@@ -9,7 +9,13 @@
     <RootNamespace>MusicPlayer.Android</RootNamespace>
     <ApplicationId>com.musicplayer.app</ApplicationId>
     <ApplicationVersion>1</ApplicationVersion>
-    <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
+    <ApplicationDisplayVersion>1.0.0</ApplicationDisplayVersion>
+    <AssemblyTitle>MusicPlayer</AssemblyTitle>
+    <Product>MusicPlayer</Product>
+    <Description>轻奢风音乐播放器（.NET/Avalonia）</Description>
+    <Authors>流沙 编程之悟</Authors>
+    <Company>编程之悟</Company>
+    <Copyright>© 2026 流沙（公众号：编程之悟）</Copyright>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
     <AndroidEnableProfiledAot>false</AndroidEnableProfiledAot>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>

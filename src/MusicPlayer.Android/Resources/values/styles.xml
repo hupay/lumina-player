@@ -12,7 +12,8 @@
     <item name="android:statusBarColor">#16161A</item>
     <item name="android:navigationBarColor">#16161A</item>
     <item name="android:windowLightStatusBar">false</item>
-    <item name="android:windowLightNavigationBar">false</item>
+    <!-- 深色导航栏上用深色指示条（手势条不显眼，底部更干净） -->
+    <item name="android:windowLightNavigationBar">true</item>
     <item name="android:enforceNavigationBarContrast">false</item>
     <item name="android:enforceStatusBarContrast">false</item>
   </style>

@@ -175,13 +175,23 @@ public sealed class SongRepo(Database db)
             });
     }
 
+    /// <summary>删除歌曲：手动清关联表（歌单条目/播放历史/歌词；covers 文件由 CoverRepo.Delete），老库级联可能未生效，故显式清理。</summary>
     public void Delete(long id)
     {
         using var conn = db.Open();
-        using var cmd = conn.CreateCommand();
-        cmd.CommandText = "DELETE FROM songs WHERE id=$id";
-        cmd.Parameters.AddWithValue("$id", id);
-        cmd.ExecuteNonQuery();
+        using var tx = conn.BeginTransaction();
+        foreach (var table in new[] { "playlist_items", "play_history", "lyrics" })
+        {
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = $"DELETE FROM {table} WHERE song_id=$id";
+            cmd.Parameters.AddWithValue("$id", id);
+            cmd.ExecuteNonQuery();
+        }
+        using var delete = conn.CreateCommand();
+        delete.CommandText = "DELETE FROM songs WHERE id=$id";
+        delete.Parameters.AddWithValue("$id", id);
+        delete.ExecuteNonQuery();
+        tx.Commit();
     }
 
     private static List<T> Query<T>(SqliteConnection conn, string sql, Action<SqliteCommand> addParams, Func<SqliteDataReader, T> map)

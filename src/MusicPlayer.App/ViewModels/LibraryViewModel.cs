@@ -344,6 +344,24 @@ public sealed partial class LibraryViewModel : ObservableObject
         await Dispatcher.UIThread.InvokeAsync(Reload);
     }
 
+    // ============ 从媒体库移除歌曲 ============
+    [RelayCommand]
+    public void DeleteSong(SongItem? item)
+    {
+        if (item is null) return;
+        _services.Songs.Delete(item.Id);
+        _services.Covers.Delete(item.Id);
+        Covers.Invalidate(item.Id);
+
+        // 若正播放这首歌，跳过（移除后队列重建或停止交由 Player 处理）
+        if (_main.Player.CurrentSong?.Id == item.Id)
+        {
+            _main.Player.Queue.RemoveSong(item.Id);
+        }
+
+        Reload();
+    }
+
     // ============ 歌单管理 ============
 
     [RelayCommand]

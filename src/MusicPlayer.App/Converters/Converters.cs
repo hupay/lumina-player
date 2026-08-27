@@ -101,3 +101,28 @@ public sealed class PlatformVisibilityConverter : IValueConverter
     public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
         => throw new NotSupportedException();
 }
+
+/// <summary>遮罩弹层垂直对齐：移动端靠上（贴近触发处），桌面居中。</summary>
+public sealed class PlatformModalAlignmentConverter : IValueConverter
+{
+    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+        => MusicPlayer.App.App.IsMobile
+            ? Avalonia.Layout.VerticalAlignment.Top
+            : Avalonia.Layout.VerticalAlignment.Center;
+
+    public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
+        => throw new NotSupportedException();
+}
+
+/// <summary>遮罩弹层外边距：移动端顶部留出约 130dp，桌面为 0（配合居中）。</summary>
+public sealed class ModalMarginConverter : IValueConverter
+{
+    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+        => MusicPlayer.App.App.IsMobile
+            ? new Avalonia.Thickness(0, 130, 0, 0)
+            : new Avalonia.Thickness(0);
+
+
+    public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
+        => throw new NotSupportedException();
+}

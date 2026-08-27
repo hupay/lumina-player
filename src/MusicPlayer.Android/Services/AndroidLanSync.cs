@@ -62,13 +62,19 @@ public sealed class AndroidLanSync : ILanSync
         {
             var mine = BuildLocalManifest();
             var merge = await _client.MergeAsync(baseUrl, mine);
-            var syncDir = Path.Combine(_appData, "sync");
-            Directory.CreateDirectory(syncDir);
 
-            // 1) 本机缺的（PC 有）：下载音频存 app 私有 sync
+            // 1) 本机缺的（PC 有）：下载音频存到公共 Download/MusicPlayer（用户可见，MediaStore 写入）
             foreach (var key in merge.MissingHere)
             {
-                await _client.DownloadToAsync(baseUrl, key, syncDir);
+                try
+                {
+                    var bytes = await _client.DownloadBytesAsync(baseUrl, key);
+                    if (bytes.Length > 0)
+                    {
+                        SaveToPublicDownload(key + ".audio", bytes);
+                    }
+                }
+                catch { /* 单曲失败跳过 */ }
             }
 
             // 2) PC 缺的（我有）：上传音频文件（content:// 用 ContentResolver 读；普通文件用 File）
@@ -116,6 +122,28 @@ public sealed class AndroidLanSync : ILanSync
             manifest.Playlists.Add(item);
         }
         return manifest;
+    }
+
+    /// <summary>用 MediaStore.Downloads 把音频写入公共目录 Download/MusicPlayer（Android 10+ 无需存储权限，用户可见）。</summary>
+    private void SaveToPublicDownload(string fileName, byte[] bytes)
+    {
+        var resolver = _context.ContentResolver!;
+        var values = new global::Android.Content.ContentValues();
+        values.Put(global::Android.Provider.MediaStore.IMediaColumns.DisplayName, fileName);
+        values.Put(global::Android.Provider.MediaStore.IMediaColumns.MimeType, "audio/*");
+        values.Put(global::Android.Provider.MediaStore.IMediaColumns.RelativePath, global::Android.OS.Environment.DirectoryDownloads + "/MusicPlayer");
+
+        var itemUri = resolver.Insert(global::Android.Provider.MediaStore.Downloads.ExternalContentUri, values);
+        if (itemUri is null) return;
+        try
+        {
+            using var os = resolver.OpenOutputStream(itemUri)!;
+            os.Write(bytes, 0, bytes.Length);
+        }
+        catch
+        {
+            resolver.Delete(itemUri, null, null); // 失败回滚
+        }
     }
 
     private byte[] ReadContentBytes(string contentUri)

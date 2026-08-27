@@ -79,7 +79,7 @@ public sealed class LanSyncClient
     {
         try
         {
-            var bytes = await _http.GetByteArrayAsync($"{baseUrl}/file?action=download&a={Uri.EscapeDataString(audioKey)}", ct);
+            var bytes = await DownloadBytesAsync(baseUrl, audioKey, ct);
             if (bytes.Length == 0) return false;
             Directory.CreateDirectory(destDir);
             await File.WriteAllBytesAsync(Path.Combine(destDir, audioKey + ".audio"), bytes, ct);
@@ -90,6 +90,10 @@ public sealed class LanSyncClient
             return false;
         }
     }
+
+    /// <summary>从 PC 下载音频字节（不落盘；Android 用 MediaStore 写公共目录，PC 用 DownloadToAsync 落盘）。</summary>
+    public async Task<byte[]> DownloadBytesAsync(string baseUrl, string audioKey, CancellationToken ct = default)
+        => await _http.GetByteArrayAsync($"{baseUrl}/file?action=download&a={Uri.EscapeDataString(audioKey)}", ct);
 
     /// <summary>上传本地音频文件到 PC。</summary>
     public async Task<bool> UploadAsync(string baseUrl, string audioKey, string filePath, CancellationToken ct = default)
