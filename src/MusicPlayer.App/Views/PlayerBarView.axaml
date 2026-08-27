@@ -56,7 +56,7 @@
                 Command="{Binding NextCommand}" />
 
         <Slider Grid.Column="3"
-                Theme="{StaticResource ChampagneSlider}"
+                
                 Minimum="0"
                 Maximum="100"
                 Value="{Binding SeekPercent}"
@@ -75,22 +75,20 @@
       <!-- 右：随机/循环 + 音量 + 百分比 -->
       <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
         <Button Theme="{StaticResource IconButton}"
-                Content="🔀"
-                FontSize="14"
-                Foreground="{Binding ShuffleOn, Converter={StaticResource BoolToBrush}}"
-                ToolTip.Tip="随机播放"
-                Command="{Binding ToggleShuffleCommand}" />
-        <Button Theme="{StaticResource IconButton}"
-                Content="{Binding RepeatGlyph}"
-                FontSize="14"
-                ToolTip.Tip="{Binding RepeatText}"
-                Command="{Binding CycleRepeatCommand}" />
-        <Slider Theme="{StaticResource ChampagneSlider}"
-                Width="92"
+                Content="{Binding PlayModeGlyph}"
+                FontFamily="Segoe MDL2 Assets"
+                FontSize="15"
+                Height="30" VerticalAlignment="Center"
+                Foreground="{Binding PlayModeActive, Converter={StaticResource BoolToBrush}}"
+                ToolTip.Tip="{Binding PlayModeText}"
+                Command="{Binding CyclePlayModeCommand}" />
+        <Slider Width="92"
+                
                 Minimum="0"
                 Maximum="100"
                 Value="{Binding VolumePercent}"
                 VerticalAlignment="Center"
+                MinHeight="30"
                 Margin="6,0,0,0"
                 PointerReleased="OnVolumeReleased" />
         <TextBlock Text="{Binding VolumePercentText}"

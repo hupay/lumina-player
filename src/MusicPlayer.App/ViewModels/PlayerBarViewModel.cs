@@ -49,21 +49,74 @@ public sealed partial class PlayerBarViewModel : ObservableObject
     }
     public string DurationText => TimeFormat.Format(_player.Duration);
     public string PositionText => TimeFormat.Format(TimeSpan.FromSeconds(_seekPercent / 100 * _player.Duration.TotalSeconds));
-    public bool ShuffleOn => _player.Queue.ShuffleEnabled;
-    public RepeatMode Repeat => _player.Queue.RepeatMode;
-    public string RepeatGlyph => Repeat switch
+    // ============ 播放模式（合并 随机/循环 为一个按钮）：顺序→单曲→列表→随机 ============
+    private const char PlayOrderGlyph = (char)0xE8EE;  // 顺序（置灰）
+    private const char RepeatOneGlyph = (char)0xE8ED;
+    private const char RepeatAllGlyph = (char)0xE8EE;
+    private const char ShuffleGlyph = (char)0xE8B1;
+
+    /// <summary>播放模式（供 UI 显示图标/文字/颜色）。</summary>
+    public enum PlayModeKind { Order, RepeatOne, RepeatAll, Shuffle }
+
+    public PlayModeKind PlayMode => (_player.Queue.RepeatMode, _player.Queue.ShuffleEnabled) switch
     {
-        RepeatMode.One => "🔂",
-        RepeatMode.All => "🔁",
-        _ => "▶"
+        (RepeatMode.One, _) => PlayModeKind.RepeatOne,
+        (RepeatMode.All, true) => PlayModeKind.Shuffle,
+        (RepeatMode.All, false) => PlayModeKind.RepeatAll,
+        _ => PlayModeKind.Order
     };
 
-    public string RepeatText => Repeat switch
+    public string PlayModeGlyph => PlayMode switch
     {
-        RepeatMode.One => "单曲循环",
-        RepeatMode.All => "列表循环",
-        _ => "顺序播放"
+        PlayModeKind.Order => PlayOrderGlyph.ToString(),
+        PlayModeKind.RepeatOne => RepeatOneGlyph.ToString(),
+        PlayModeKind.RepeatAll => RepeatAllGlyph.ToString(),
+        _ => ShuffleGlyph.ToString()
     };
+
+    public string PlayModeText => PlayMode switch
+    {
+        PlayModeKind.Order => "顺序播放",
+        PlayModeKind.RepeatOne => "单曲循环",
+        PlayModeKind.RepeatAll => "列表循环",
+        _ => "随机播放"
+    };
+
+    /// <summary>激活态用金色，顺序态用灰。</summary>
+    public bool PlayModeActive => PlayMode != PlayModeKind.Order;
+
+    [RelayCommand]
+    private void CyclePlayMode()
+    {
+        switch (PlayMode)
+        {
+            case PlayModeKind.Order:
+                _player.Queue.RepeatMode = RepeatMode.One;
+                _player.SetShuffle(false);
+                break;
+            case PlayModeKind.RepeatOne:
+                _player.Queue.RepeatMode = RepeatMode.All;
+                _player.SetShuffle(false);
+                break;
+            case PlayModeKind.RepeatAll:
+                _player.Queue.RepeatMode = RepeatMode.All;
+                _player.SetShuffle(true);
+                break;
+            default: // Shuffle -> 顺序
+                _player.Queue.RepeatMode = RepeatMode.Off;
+                _player.SetShuffle(false);
+                break;
+        }
+        RefreshPlayMode();
+    }
+
+    private void RefreshPlayMode()
+    {
+        OnPropertyChanged(nameof(PlayMode));
+        OnPropertyChanged(nameof(PlayModeGlyph));
+        OnPropertyChanged(nameof(PlayModeText));
+        OnPropertyChanged(nameof(PlayModeActive));
+    }
 
     public double SeekPercent
     {
@@ -135,22 +188,6 @@ public sealed partial class PlayerBarViewModel : ObservableObject
     [RelayCommand]
     private void Previous() => _ = _player.PreviousAsync();
 
-    [RelayCommand]
-    private void ToggleShuffle()
-    {
-        _player.SetShuffle(!_player.Queue.ShuffleEnabled);
-        OnPropertyChanged(nameof(ShuffleOn));
-    }
-
-    [RelayCommand]
-    private void CycleRepeat()
-    {
-        _player.CycleRepeat();
-        OnPropertyChanged(nameof(Repeat));
-        OnPropertyChanged(nameof(RepeatGlyph));
-        OnPropertyChanged(nameof(RepeatText));
-    }
-
     /// <summary>用户按下进度条开始拖动。</summary>
     public void BeginSeek() => _dragging = true;
 
@@ -191,10 +228,7 @@ public sealed partial class PlayerBarViewModel : ObservableObject
         OnPropertyChanged(nameof(Artist));
         OnPropertyChanged(nameof(HasMedia));
         OnPropertyChanged(nameof(DurationText));
-        OnPropertyChanged(nameof(ShuffleOn));
-        OnPropertyChanged(nameof(Repeat));
-        OnPropertyChanged(nameof(RepeatGlyph));
-        OnPropertyChanged(nameof(RepeatText));
+        RefreshPlayMode();
         _seekPercent = 0;
         OnPropertyChanged(nameof(SeekPercent));
         OnPropertyChanged(nameof(PositionText));

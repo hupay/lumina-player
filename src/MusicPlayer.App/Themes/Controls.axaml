@@ -7,4 +7,17 @@
   <Style Selector="ScrollBar">
     <Setter Property="Background" Value="Transparent" />
   </Style>
+
+  <!-- Slider 滑块染成轻奢金（覆盖 Fluent 默认 accent 蓝点） -->
+  <Style Selector="Slider /template/ Ellipse">
+    <Setter Property="Fill" Value="{DynamicResource ChampagneBrush}" />
+  </Style>
+  <Style Selector="Slider /template/ Ellipse /template/ Border">
+    <Setter Property="Background" Value="{DynamicResource ChampagneBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChampagneBrush}" />
+  </Style>
+  <Style Selector="Slider /template/ Thumb">
+    <Setter Property="Background" Value="{DynamicResource ChampagneBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChampagneBrush}" />
+  </Style>
 </Styles>

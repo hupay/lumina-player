@@ -16,6 +16,15 @@
       <conv:BoolToBrushConverter x:Key="BoolToBrush" />
       <conv:InverseBoolConverter x:Key="InverseBool" />
       <conv:NotNullToBoolConverter x:Key="NotNullToBool" />
+      <!-- 覆盖 Fluent Slider 轨道/滑块颜色为轻奢金 -->
+      <SolidColorBrush x:Key="SliderTrackValueFill" Color="#C9A96A" />
+      <SolidColorBrush x:Key="SliderTrackValueFillPointerOver" Color="#DCC391" />
+      <SolidColorBrush x:Key="SliderTrackValueFillPressed" Color="#B08D57" />
+      <SolidColorBrush x:Key="SliderTrackFill" Color="#4A4A54" />
+      <SolidColorBrush x:Key="SliderTrackFillPointerOver" Color="#5A5A64" />
+      <SolidColorBrush x:Key="SliderTrackFillPressed" Color="#3A3A42" />
+      <SolidColorBrush x:Key="SliderThumbFill" Color="#C9A96A" />
+      <SolidColorBrush x:Key="SliderThumbFillPointerOver" Color="#DCC391" />
     </ResourceDictionary>
   </Application.Resources>
 

@@ -248,28 +248,26 @@
                  Orientation="Horizontal"
                  Minimum="{TemplateBinding Minimum}"
                  Maximum="{TemplateBinding Maximum}"
-                 Value="{Binding Value, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
+                 Value="{TemplateBinding Value}"
                  IsDirectionReversed="False"
                  VerticalAlignment="Center">
             <Track.DecreaseButton>
-              <RepeatButton Background="Transparent" BorderThickness="0" Focusable="False">
-                <Border Height="6" CornerRadius="3" Background="{DynamicResource ChampagneGradientBrush}" VerticalAlignment="Center" />
-              </RepeatButton>
+              <RepeatButton IsTabStop="False" Focusable="False"
+                            Background="{DynamicResource ChampagneGradientBrush}" CornerRadius="4" />
             </Track.DecreaseButton>
             <Track.IncreaseButton>
-              <RepeatButton Background="Transparent" BorderThickness="0" Focusable="False">
-                <Border Height="6" CornerRadius="3" Background="{DynamicResource SliderTrackBrush}" VerticalAlignment="Center" />
-              </RepeatButton>
+              <RepeatButton IsTabStop="False" Focusable="False"
+                            Background="{DynamicResource SliderTrackBrush}" CornerRadius="4" />
             </Track.IncreaseButton>
             <Track.Thumb>
               <!-- 显式模板保证方块始终可见、可命中 -->
-              <Thumb Width="14" Height="14" Cursor="Hand">
+              <Thumb Width="16" Height="16" Cursor="Hand">
                 <Thumb.Template>
                   <ControlTemplate>
-                    <Ellipse Width="14" Height="14"
+                    <Ellipse Width="16" Height="16"
                              Fill="{DynamicResource CreamBrush}"
                              Stroke="{DynamicResource ChampagneBrush}"
-                             StrokeThickness="1.5" />
+                             StrokeThickness="2" />
                   </ControlTemplate>
                 </Thumb.Template>
               </Thumb>

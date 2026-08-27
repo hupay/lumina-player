@@ -22,7 +22,7 @@
   <!-- 边框与分隔 -->
   <SolidColorBrush x:Key="HairlineBrush" Color="#2C2C33" />
   <SolidColorBrush x:Key="HairlineLightBrush" Color="#3A3A42" />
-  <SolidColorBrush x:Key="SliderTrackBrush" Color="#4A4A54" />
+  <SolidColorBrush x:Key="SliderTrackBrush" Color="#5E5E68" />
   <!-- 半透明玻璃面板（叠加在背景图上） -->
   <SolidColorBrush x:Key="InkRaisedGlassBrush" Color="#E61D1D22" />
   <SolidColorBrush x:Key="InkGlassBrush" Color="#B016161A" />
