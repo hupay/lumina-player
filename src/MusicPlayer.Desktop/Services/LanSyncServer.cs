@@ -23,6 +23,7 @@ public sealed class LanSyncServer : IDisposable
     private readonly CoverRepo _covers;
     private readonly Database _db;
     private readonly string _dataDir;
+    private readonly SettingsRepo _settings;
 
     /// <summary>已交换信息的客户端（IP → 名称+时间）；仅"真正同步过"（/merge 换清单）才算连接，/hello 探测不算。</summary>
     private readonly ConcurrentDictionary<string, (string Name, DateTime Time)> _clients = new();
@@ -38,6 +39,7 @@ public sealed class LanSyncServer : IDisposable
         _covers = covers;
         _db = db;
         _dataDir = dataDir;
+        _settings = new SettingsRepo(db);
     }
 
     public bool Running => _listener is not null;
@@ -50,33 +52,50 @@ public sealed class LanSyncServer : IDisposable
         => _clients.Select(kv => kv.Value.Name.Length > 0 ? $"{kv.Value.Name}（{kv.Key}）" : kv.Key).ToList();
 
     private string? _accessKey;
-    private long _accessExpiresAt;
     private string? _accessAddress;
 
+    /// <summary>校验 key 持久化在 settings 表（key="pc_access_key"），电脑重启不变，故连接地址永久有效（无过期）。</summary>
+    private const string AccessKeySetting = "pc_access_key";
+
     /// <summary>
-    /// 生成/返回当前可粘贴的连接地址（每行一个 http://ip:port?key=..&amp;exp=..，多个 IP 都列）。
-    /// 校验 key 由服务端生成，过期后重新生成；重复读取在同一次有效期内返回相同地址。
+    /// 返回当前可粘贴的连接地址（每行一个 http://ip:port?key=..，多个 IP 都列）。
+    /// key 首次生成后存入数据库，之后（含重启）不变；手机记住后即可长期直连，无需重复粘贴。
     /// </summary>
     public string GetAccessAddress()
     {
-        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        if (string.IsNullOrEmpty(_accessKey) || _accessAddress is null || now > _accessExpiresAt)
+        EnsureAccessKey();
+        if (_accessAddress is null)
         {
-            _accessKey = Guid.NewGuid().ToString("N")[..16];
-            _accessExpiresAt = now + LanSyncProtocol.AccessKeyValidityMinutes * 60;
             var ips = LanSyncProtocol.ResolveLocalIPv4All();
-            _accessAddress = string.Join("\n", ips.Select(ip => $"http://{ip}:{Port}?key={_accessKey}&exp={_accessExpiresAt}"));
+            _accessAddress = string.Join("\n", ips.Select(ip => $"http://{ip}:{Port}?key={_accessKey}"));
         }
         return _accessAddress;
     }
 
-    /// <summary>校验请求 query：带 key 的必须匹配且未过期；不带 key（本地自动发现/扫描）一律放行。</summary>
+    /// <summary>从库读 key；无则生成并持久化（内存缓存，避免每次查库）。</summary>
+    private void EnsureAccessKey()
+    {
+        if (!string.IsNullOrEmpty(_accessKey)) return;
+        var saved = _settings.Get(AccessKeySetting);
+        if (!string.IsNullOrEmpty(saved))
+        {
+            _accessKey = saved;
+        }
+        else
+        {
+            _accessKey = Guid.NewGuid().ToString("N")[..16];
+            _settings.Set(AccessKeySetting, _accessKey);
+        }
+        _accessAddress = null; // key 可能变化（首次/重置），强制重建地址
+    }
+
+    /// <summary>校验请求 query：带 key 的必须匹配持久化的 key；不带 key（本地自动发现/扫描）一律放行。key 无过期。</summary>
     private bool ValidateAccess(string pathAndQuery)
     {
         var q = ParseQuery(pathAndQuery);
         if (!q.TryGetValue("key", out var key)) return true; // 无 key = 自动发现，放行
-        if (string.IsNullOrEmpty(_accessKey) || key != _accessKey) return false;
-        return q.TryGetValue("exp", out var exp) && long.TryParse(exp, out var e) && e > DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        EnsureAccessKey();
+        return !string.IsNullOrEmpty(_accessKey) && key == _accessKey;
     }
 
     public void Start()

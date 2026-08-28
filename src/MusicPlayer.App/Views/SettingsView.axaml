@@ -414,11 +414,11 @@
                 </StackPanel>
               </Border>
             </StackPanel>
-            <!-- 或粘贴电脑端连接地址（带校验 key，30 分钟有效） -->
+            <!-- 或粘贴电脑端连接地址（带校验 key，key 已持久化永久有效） -->
             <StackPanel Spacing="6">
               <TextBlock Text="或粘贴电脑端「连接地址」" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" />
               <TextBox Text="{Binding PastedAddress}" AcceptsReturn="True" TextWrapping="Wrap"
-                       FontSize="11" MinHeight="26" PlaceholderText="http://192.168.x.x:52301?key=..&amp;exp=.." />
+                       FontSize="11" MinHeight="26" PlaceholderText="http://192.168.x.x:52301?key=.." />
               <Button Content="粘贴连接" Padding="10,4" Command="{Binding ConnectByAddressCommand}" />
             </StackPanel>
             <ItemsControl ItemsSource="{Binding LanSyncLogs}" IsVisible="{Binding HasSyncLogs}">

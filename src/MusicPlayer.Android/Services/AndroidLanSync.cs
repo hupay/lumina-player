@@ -85,15 +85,14 @@ public sealed class AndroidLanSync : ILanSync
         _settings.Set("lan_sync_enabled", "0");
     }
 
-    /// <summary>优先复用记忆的连接：key 未过期带 key、过期或失效则退化为无 key（服务端放行无 key），尽力直连。</summary>
+    /// <summary>优先复用记忆的连接：key 已持久化、永久有效，记住即带 key 直连；不可达返回 null。</summary>
     private async Task<string?> TryRememberedAsync()
     {
         var baseUrl = _settings.Get("lan_remembered");
         if (string.IsNullOrEmpty(baseUrl)) return null;
         var key = _settings.Get("lan_remembered_key") ?? "";
-        var exp = long.TryParse(_settings.Get("lan_remembered_exp"), out var e) ? e : 0;
-        // key 不在有效期内 → 清掉，改用无 key（服务端对无 key 一律放行，广播/扫描连接即如此）
-        _client.SetAccessKey(exp > DateTimeOffset.UtcNow.ToUnixTimeSeconds() ? key : "", exp);
+        // 服务端 key 已持久化（无过期），只要记住就带 key；空 key 走无 key（广播发现）——服务端对无 key 也放行
+        _client.SetAccessKey(key, 0);
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         var (peer, _) = await _client.ProbePeerAsync(baseUrl, cts.Token);
         if (peer is null)
@@ -190,7 +189,7 @@ public sealed class AndroidLanSync : ILanSync
                 {
                     _settings.Set("lan_sync_enabled", "0");
                     _syncLog.Add("", "", null, "", "fail", "粘贴地址无效：未识别到带 key 的连接地址");
-                    SyncStateChanged?.Invoke(false, "粘贴的地址无效：需形如 http://ip:52301?key=..&exp=.. 且带校验 key");
+                    SyncStateChanged?.Invoke(false, "粘贴的地址无效：需形如 http://ip:52301?key=.. 且带校验 key");
                     return;
                 }
 
@@ -211,7 +210,7 @@ public sealed class AndroidLanSync : ILanSync
                     _settings.Set("lan_sync_enabled", "0");
                     _syncLog.Add("", "", null, "", "fail", $"粘贴地址均无响应：{lastError}");
                     SyncStateChanged?.Invoke(false,
-                        $"粘贴的地址都连不上：{lastError}。请确认电脑端已开启局域网同步；若地址是 30 分钟前复制的需重新复制（key 会过期）");
+                        $"粘贴的地址都连不上：{lastError}。请确认电脑端已开启局域网同步（key 已持久化，复制一次可长期使用）");
                     return;
                 }
 
