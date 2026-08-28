@@ -1,3 +1,4 @@
+using System.Globalization;
 using Android.Content;
 using Android.Net;
 using MusicPlayer.Core.Data;
@@ -39,6 +40,81 @@ public sealed class AndroidLanSync : ILanSync
     /// <summary>对端描述：所连的电脑（设置页"已连接"）。空表示本次尚未连接成功。</summary>
     public string PeerSummary => _settings.Get("lan_peer") ?? "";
 
+    /// <summary>是否记住了一条可复用的连接（上次成功连接的电脑）。</summary>
+    public bool HasMemory => _settings.Get("lan_remembered") is { Length: > 0 };
+
+    /// <summary>立即再同步一次：优先复用记忆连接，其次广播发现。</summary>
+    public bool TrySyncNow()
+    {
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var baseUrl = await TryRememberedAsync();
+                if (baseUrl is null)
+                {
+                    _client.ClearAccessKey();
+                    baseUrl = await _client.DiscoverAsync(4000, allowScan: false);
+                }
+                if (baseUrl is null)
+                {
+                    SyncStateChanged?.Invoke(false, "未能连接已记住的电脑：广播也不可达，可点「粘贴连接」");
+                    return;
+                }
+                var ok = await SyncOnce(baseUrl);
+                _settings.Set("lan_sync_enabled", ok ? "1" : "0");
+                SyncStateChanged?.Invoke(ok, ok ? "同步完成" : "同步失败，请重试");
+            }
+            catch (Exception ex)
+            {
+                MusicPlayer.Core.Logging.Log.Error("LanSync sync-now", ex);
+                SyncStateChanged?.Invoke(false, "同步异常：" + ex.Message);
+            }
+        });
+        return true;
+    }
+
+    /// <summary>清除记忆的连接（地址/key/对端显示名）并停用。</summary>
+    public void ForgetMemory()
+    {
+        _settings.Set("lan_remembered", "");
+        _settings.Set("lan_remembered_key", "");
+        _settings.Set("lan_remembered_exp", "0");
+        _settings.Set("lan_peer", "");
+        _settings.Set("lan_sync_enabled", "0");
+    }
+
+    /// <summary>优先复用记忆的连接：key 未过期则带 key 探测 /hello；无记忆/失效/不可达返回 null。</summary>
+    private async Task<string?> TryRememberedAsync()
+    {
+        var baseUrl = _settings.Get("lan_remembered");
+        if (string.IsNullOrEmpty(baseUrl)) return null;
+        var key = _settings.Get("lan_remembered_key") ?? "";
+        var exp = long.TryParse(_settings.Get("lan_remembered_exp"), out var e) ? e : 0;
+        if (exp > 0 && exp <= DateTimeOffset.UtcNow.ToUnixTimeSeconds()) return null; // key 已过期 → 放弃记忆
+        _client.SetAccessKey(key, exp); // 空 key → 不附加参数（服务端放行无 key 请求）
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        var (peer, _) = await _client.ProbePeerAsync(baseUrl, cts.Token);
+        if (peer is null)
+        {
+            _client.ClearAccessKey();
+            return null;
+        }
+        return baseUrl;
+    }
+
+    /// <summary>记录一条成功连接以便下次免广播直连（空 key 记 exp=0，表示无需校验）。</summary>
+    private void RememberConnection(string baseUrl, string key, long exp, LanPeerInfo? peer)
+    {
+        _settings.Set("lan_remembered", baseUrl);
+        _settings.Set("lan_remembered_key", key);
+        _settings.Set("lan_remembered_exp", exp.ToString(CultureInfo.InvariantCulture));
+        if (peer is not null)
+        {
+            _settings.Set("lan_peer", $"{peer.Name}（{peer.Ip}:{peer.Port}）");
+        }
+    }
+
     /// <summary>手机端不生成连接地址，只粘贴电脑端复制的地址。</summary>
     public string AccessAddress => "";
 
@@ -47,13 +123,17 @@ public sealed class AndroidLanSync : ILanSync
 
     public bool TryEnable(bool allowScan = false)
     {
-        // 后台异步执行（发现 + 同步），避免阻塞主线程导致 ANR；立即返回表示"已触发"
+        // 后台异步执行（记忆→发现 + 同步），避免阻塞主线程导致 ANR；立即返回表示"已触发"
         _ = Task.Run(async () =>
         {
             try
             {
-                _client.ClearAccessKey(); // 自动发现不携带手动 key
-                var baseUrl = await _client.DiscoverAsync(4000, allowScan);
+                var baseUrl = await TryRememberedAsync(); // 优先复用已记住的连接（未过期）
+                if (baseUrl is null)
+                {
+                    _client.ClearAccessKey(); // 自动发现/扫描不携带手动 key
+                    baseUrl = await _client.DiscoverAsync(4000, allowScan);
+                }
                 if (baseUrl is null)
                 {
                     _settings.Set("lan_sync_enabled", "0");
@@ -67,13 +147,11 @@ public sealed class AndroidLanSync : ILanSync
                         : $"未发现电脑：{ipInfo}。请确认电脑端已开启同步并连同一 WiFi；仍失败可能是 AP/客户端隔离阻挡广播，可点「扫描连接」");
                     return;
                 }
-                // 拉取设备信息并持久化（设置页显示"已连接：名称(ip)"）
                 var peer = await _client.GetPeerInfoAsync(baseUrl);
-                if (peer is not null)
-                {
-                    _settings.Set("lan_peer", $"{peer.Name}（{peer.Ip}:{peer.Port}）");
-                }
                 var ok = await SyncOnce(baseUrl);
+                // 成功才记忆：广播/扫描发现无 key → 记空 key（exp=0），下次免广播直连
+                var hadKey = _client.AccessKey.Length > 0;
+                RememberConnection(baseUrl, _client.AccessKey, hadKey ? _client.AccessExpiresAt : 0, peer);
                 _settings.Set("lan_sync_enabled", ok ? "1" : "0");
                 _syncLog.Add(peer?.Name ?? "", peer?.Ip ?? "", peer?.Port, peer?.Platform ?? "PC", ok ? "success" : "fail",
                     ok ? "同步完成" : "同步失败");
@@ -115,36 +193,35 @@ public sealed class AndroidLanSync : ILanSync
                     return;
                 }
 
-                // 逐个探测，1s 超时丢弃，取第一个有效
+                // 逐个探测（5s 超时，充分给首次连接/手写 HTTP 服务器时间），取第一个有效
                 LanSyncProtocol.LanAccessAddress? valid = null;
+                string? lastError = null;
                 foreach (var cand in candidates)
                 {
-                    try
-                    {
-                        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(1));
-                        _client.SetAccessKey(cand.Key, cand.ExpiresAt);
-                        var peer = await _client.GetPeerInfoAsync(cand.BaseUrl, cts.Token);
-                        if (peer is not null) { valid = cand; break; }
-                    }
-                    catch { /* 超时/失败 → 丢弃该地址 */ }
+                    using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                    _client.SetAccessKey(cand.Key, cand.ExpiresAt);
+                    var (peer, err) = await _client.ProbePeerAsync(cand.BaseUrl, cts.Token);
+                    if (peer is not null) { valid = cand; break; }
+                    lastError = err ?? "无响应";
                 }
 
                 if (valid is null)
                 {
                     _settings.Set("lan_sync_enabled", "0");
-                    _syncLog.Add("", "", null, "", "fail", "粘贴的地址均无响应");
-                    SyncStateChanged?.Invoke(false, "粘贴的地址都无响应：请确认电脑端已开启局域网同步，且地址在 30 分钟内有效");
+                    _syncLog.Add("", "", null, "", "fail", $"粘贴地址均无响应：{lastError}");
+                    SyncStateChanged?.Invoke(false,
+                        $"粘贴的地址都连不上：{lastError}。请确认电脑端已开启局域网同步；若地址是 30 分钟前复制的需重新复制（key 会过期）");
                     return;
                 }
 
                 // 用有效地址同步（key 已设置）
                 var peer2 = await _client.GetPeerInfoAsync(valid.BaseUrl);
-                if (peer2 is not null)
-                {
-                    _settings.Set("lan_peer", $"{peer2.Name}（{peer2.Ip}:{peer2.Port}）");
-                }
                 var ok = await SyncOnce(valid.BaseUrl);
                 _settings.Set("lan_sync_enabled", ok ? "1" : "0");
+                if (ok)
+                {
+                    RememberConnection(valid.BaseUrl, valid.Key, valid.ExpiresAt, peer2); // 记住这条有效连接
+                }
                 _syncLog.Add(peer2?.Name ?? "", peer2?.Ip ?? "", peer2?.Port, peer2?.Platform ?? "PC", ok ? "success" : "fail",
                     ok ? "连接成功（粘贴地址）：" + peer2?.Name : "同步失败（粘贴地址）");
                 SyncStateChanged?.Invoke(ok,
@@ -160,7 +237,7 @@ public sealed class AndroidLanSync : ILanSync
         return true;
     }
 
-    /// <summary>完整双向同步：拉取 PC 清单 → merge → 下载缺失音频到 sync 目录；上传 PC 缺的本地音频（content:// 读取）。</summary>
+    /// <summary>完整双向同步：merge → 下载 PC 有、本地无的（HaveHere）；上传 PC 缺、本地有的（MissingHere）；再合并双向歌单。</summary>
     private async Task<bool> SyncOnce(string baseUrl)
     {
         try
@@ -168,9 +245,13 @@ public sealed class AndroidLanSync : ILanSync
             var mine = BuildLocalManifest();
             var merge = await _client.MergeAsync(baseUrl, mine);
 
-            // 1) 本机缺的（PC 有）：下载音频存到公共 Download/MusicPlayer（用户可见，MediaStore 写入）
-            foreach (var key in merge.MissingHere)
+            // 本地已有 audio_key（下载去重）
+            var localKeys = _songs.All().Where(s => s.AudioKey.Length > 0).Select(s => s.AudioKey).ToHashSet();
+
+            // 1) PC 有、本地没有（HaveHere）：下载音频存到公共 Download/MusicPlayer（用户可见，MediaStore 写入）
+            foreach (var key in merge.HaveHere)
             {
+                if (localKeys.Contains(key)) continue; // 已在本地，跳过
                 try
                 {
                     var bytes = await _client.DownloadBytesAsync(baseUrl, key);
@@ -182,8 +263,8 @@ public sealed class AndroidLanSync : ILanSync
                 catch { /* 单曲失败跳过 */ }
             }
 
-            // 2) PC 缺的（我有）：上传音频文件（content:// 用 ContentResolver 读；普通文件用 File）
-            foreach (var key in merge.HaveHere)
+            // 2) PC 缺、本地有（MissingHere）：上传音频文件（content:// 用 ContentResolver 读；普通文件用 File）
+            foreach (var key in merge.MissingHere)
             {
                 if (_songs.GetByAudioKey(key) is not { } song) continue;
                 var raw = song.FilePath;
@@ -196,6 +277,13 @@ public sealed class AndroidLanSync : ILanSync
                 {
                     await _client.UploadAsync(baseUrl, key, raw);
                 }
+            }
+
+            // 3) 双向歌单：拉 PC 最新清单（含歌单），按名称合并到本地
+            var pc = await _client.GetManifestAsync(baseUrl);
+            if (pc is not null)
+            {
+                PlaylistSync.Apply(pc, _playlists, _songs);
             }
             return true;
         }

@@ -255,6 +255,10 @@ public sealed class LanSyncServer : IDisposable
         {
             if (!localKeys.Contains(r.AudioKey)) result.MissingHere.Add(r.AudioKey);
         }
+
+        // 双向歌单：把手机的歌单按名称合并进 PC（audioKey 在本机存在的才映射）
+        PlaylistSync.Apply(remote, _playlists, _songs);
+
         return result;
     }
 
@@ -353,7 +357,7 @@ public sealed class LanSyncServer : IDisposable
         {
             try { _udp.Send(msg, msg.Length, new IPEndPoint(IPAddress.Broadcast, LanSyncProtocol.DiscoverPort)); }
             catch (Exception ex) { Log.Error("LanSync Broadcast", ex); }
-            try { await Task.Delay(3000, ct); } catch { break; }
+            try { await Task.Delay(1000, ct); } catch { break; } // 1s 广播，匹配客户端监听窗口，保证发现稳定
         }
     }
 

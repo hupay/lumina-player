@@ -19,6 +19,8 @@ public sealed class LanSyncClient
 
     private readonly HttpClient _http;
     private string _accessParams = ""; // "key=..&exp=.."，手动粘贴地址连接时携带，其余为空
+    private string _accessKey = "";
+    private long _accessExpiresAt;
 
     public LanSyncClient() : this(handler: null) { }
 
@@ -27,12 +29,27 @@ public sealed class LanSyncClient
             ? new HttpClient { Timeout = TimeSpan.FromSeconds(60) }
             : new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(60) };
 
-    /// <summary>设置手动连接地址携带的校验 key/过期时刻（之后所有请求自动附加）。</summary>
+    /// <summary>当前携带的校验 key（空表示无 key，如广播/扫描发现）。</summary>
+    public string AccessKey => _accessKey;
+
+    /// <summary>当前校验 key 的过期时刻（unix 秒；无 key 为 0）。</summary>
+    public long AccessExpiresAt => _accessExpiresAt;
+
+    /// <summary>设置手动连接地址携带的校验 key/过期时刻（之后所有请求自动附加）。空 key 表示无校验参数。</summary>
     public void SetAccessKey(string key, long expiresAt)
-        => _accessParams = $"key={Uri.EscapeDataString(key)}&exp={expiresAt}";
+    {
+        _accessKey = key;
+        _accessExpiresAt = expiresAt;
+        _accessParams = key.Length == 0 ? "" : $"key={Uri.EscapeDataString(key)}&exp={expiresAt}";
+    }
 
     /// <summary>清除校验 key（自动发现/扫描路径使用，不携带手动 key）。</summary>
-    public void ClearAccessKey() => _accessParams = "";
+    public void ClearAccessKey()
+    {
+        _accessKey = "";
+        _accessExpiresAt = 0;
+        _accessParams = "";
+    }
 
     /// <summary>把 _accessParams 追加到请求 URL（已有 query 用 &amp;，否则用 ?）。</summary>
     private string AppendAccess(string url)
@@ -44,8 +61,8 @@ public sealed class LanSyncClient
     /// </summary>
     public async Task<string?> DiscoverAsync(int timeoutMs = 3000, bool allowScan = false, CancellationToken ct = default)
     {
-        // 1) 先试 UDP 广播发现（同网段广播可达时最快）
-        var fromBroadcast = await DiscoverByBroadcastAsync(Math.Min(timeoutMs, 1500), ct);
+        // 1) 先试 UDP 广播发现（同网段广播可达时最快）；窗口拉长到 4s 匹配 PC 每 1s 广播，保证命中
+        var fromBroadcast = await DiscoverByBroadcastAsync(Math.Min(timeoutMs, 4000), ct);
         if (fromBroadcast is not null) return fromBroadcast;
 
         // 2) 广播不可达 → 仅当用户明确允许扫描时才主动扫网段，否则不静默打扰/挨扫
@@ -154,6 +171,35 @@ public sealed class LanSyncClient
         }
     }
 
+    /// <summary>
+    /// 探测 /hello 并区分失败原因（供粘贴连接诊断：401=key 失效/过期，连接拒绝=防火墙/不可达，超时=偶发延迟）。
+    /// </summary>
+    public async Task<(LanPeerInfo? Peer, string? Error)> ProbePeerAsync(string baseUrl, CancellationToken ct = default)
+    {
+        try
+        {
+            var bytes = await _http.GetByteArrayAsync(AppendAccess($"{baseUrl}/hello"), ct);
+            return (JsonSerializer.Deserialize(bytes, LanJsonContext.Default.LanPeerInfo), null);
+        }
+        catch (OperationCanceledException)
+        {
+            return (null, "连接超时");
+        }
+        catch (HttpRequestException ex)
+        {
+            var status = ex.StatusCode;
+            if (status == HttpStatusCode.Unauthorized)
+            {
+                return (null, "key 已过期或与电脑当前 key 不一致");
+            }
+            return (null, status is null ? "PC 不可达（防火墙拦截或不在同一网络）" : $"HTTP {(int)status}");
+        }
+        catch (Exception ex)
+        {
+            return (null, ex.Message);
+        }
+    }
+
     /// <summary>拉取 PC 清单。</summary>
     public async Task<LanManifestDto?> GetManifestAsync(string baseUrl, CancellationToken ct = default)
     {
@@ -235,7 +281,7 @@ public sealed class LanSyncClient
         }
     }
 
-    /// <summary>完整双向同步：交换清单 → 下载 PC 缺我这边的（存储到 mineDest）；上传 PC 缺的（@audio→FilePath）。</summary>
+    /// <summary>完整双向同步：交换清单 → 下载 PC 有、本地无的（HaveHere）；上传 PC 缺、本地有的（MissingHere）。</summary>
     public async Task<SyncSummary> SyncAsync(
         string baseUrl,
         LanManifestDto mine,
@@ -248,22 +294,28 @@ public sealed class LanSyncClient
         var uploaded = 0;
         var duplicate = 0;
 
-        // 1) 我缺的（PC 有、本地无）：下载
-        foreach (var key in merge.MissingHere)
+        // 我这边已有的 audio_key（下载去重）
+        var mineKeys = mine.Songs.Where(s => s.AudioKey.Length > 0).Select(s => s.AudioKey).ToHashSet();
+
+        // 1) PC 有、本地无（HaveHere）：下载；已在本地的计 duplicate
+        foreach (var key in merge.HaveHere)
         {
+            if (mineKeys.Contains(key)) { duplicate++; continue; }
             if (await DownloadToAsync(baseUrl, key, mineDestDir, ct)) downloaded++;
+            else duplicate++;
         }
 
-        // 2) PC 缺的（我有、对方没有）：上传音频文件
-        foreach (var key in merge.HaveHere)
+        // 2) PC 缺、本地有（MissingHere）：上传；无本地文件则计 duplicate
+        foreach (var key in merge.MissingHere)
         {
             if (localFileByAudioKey.TryGetValue(key, out var path) && File.Exists(path))
             {
                 if (await UploadAsync(baseUrl, key, path, ct)) uploaded++;
+                else duplicate++;
             }
             else
             {
-                duplicate++; // 元数据一致，无需传文件
+                duplicate++;
             }
         }
         return new SyncSummary(downloaded, uploaded, duplicate);

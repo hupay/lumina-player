@@ -26,6 +26,15 @@ public sealed class LanSyncService : ILanSync
     /// <summary>Windows 为服务端，不主动连手机；粘贴地址连接仅手机端有效。</summary>
     public bool TryConnectByAddress(string address) => false;
 
+    /// <summary>Windows 服务端不做客户端连接，无"记忆连接"。</summary>
+    public bool HasMemory => false;
+
+    /// <summary>Windows 服务端不主动同步；由手机端发起。</summary>
+    public bool TrySyncNow() => false;
+
+    /// <summary>Windows 服务端无客户端记忆可清除。</summary>
+    public void ForgetMemory() { }
+
     /// <summary>服务端当前/最近同步过的手机描述，供设置页"已连接"展示（"手机名（ip）"，空表示暂无）。</summary>
     public string PeerSummary
     {
@@ -55,21 +64,15 @@ public sealed class LanSyncService : ILanSync
         }
     }
 
-    /// <summary>当前入站规则是否存在（幂等检测，供设置页显示真实状态）。</summary>
+    /// <summary>当前入站规则是否已正确放行：名称存在且端口 == 当前端口。</summary>
+    /// <remarks>端口曾由 50231 改为 52301，旧的同名规则会留下且端口不符，导致 52301 入站被防火墙拦截（本机可访问、手机连不上）。</remarks>
     public bool RuleExists()
     {
         try
         {
-            var psi = new ProcessStartInfo("netsh", $"advfirewall firewall show rule name=\"{RuleName}\"")
-            {
-                RedirectStandardOutput = true,
-                UseShellExecute = false,
-                CreateNoWindow = true
-            };
-            using var p = Process.Start(psi)!;
-            var output = p.StandardOutput.ReadToEnd();
-            p.WaitForExit();
-            return output.Contains(RuleName);
+            var output = RunNetsh($"advfirewall firewall show rule name=\"{RuleName}\"");
+            if (!output.Contains(RuleName)) return false;
+            return RulePortMatches(output);
         }
         catch
         {
@@ -77,33 +80,56 @@ public sealed class LanSyncService : ILanSync
         }
     }
 
-    /// <summary>尝试添加入站规则并启动服务。规则已存在则不重复弹 UAC；返回 true=已放行。PC 为服务端，无需扫描网段，忽略 allowScan。</summary>
+    /// <summary>尝试添加入站规则并启动服务。规则已正确放行则不重复弹 UAC；发现旧端口规则则先删再建。PC 为服务端，忽略 allowScan。</summary>
     public bool TryEnable(bool allowScan = false)
     {
-        // 规则已放行：直接启动服务，不再弹 UAC（避免每次开启都授权）
+        // 规则已正确放行：直接启动服务，不再弹 UAC（避免每次开启都授权）
         if (RuleExists())
         {
             _server.Start();
             return true;
         }
 
-        var psi = new ProcessStartInfo(
-            "netsh",
-            $"advfirewall firewall add rule name=\"{RuleName}\" dir=in action=allow protocol=TCP localport={Port} program=\"{Environment.ProcessPath}\"")
+        // 先删除同名旧规则（可能是 50231 历史遗留），再按当前端口重建，否则 netsh add 会因重名/端口不符失败
+        _ = RunNetshElevated($"advfirewall firewall delete rule name=\"{RuleName}\"");
+        var ok = RunNetshElevated(
+            $"advfirewall firewall add rule name=\"{RuleName}\" dir=in action=allow protocol=TCP localport={Port} program=\"{Environment.ProcessPath}\"");
+        if (ok && RuleExists())
         {
-            Verb = "runas",   // 触发 UAC 提权（拒绝则抛 Win32Exception）
+            _server.Start(); // 授权成功即起 Web API 服务端 + UDP 广播发现
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>执行 netsh 并返回输出（非提权，用于只读查询）。</summary>
+    private static string RunNetsh(string args)
+    {
+        var psi = new ProcessStartInfo("netsh", args)
+        {
+            RedirectStandardOutput = true,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+        using var p = Process.Start(psi)!;
+        var output = p.StandardOutput.ReadToEnd();
+        p.WaitForExit();
+        return output;
+    }
+
+    /// <summary>以提权运行 netsh（弹 UAC）。返回 true=命令已执行（UAC 未拒绝）。</summary>
+    private static bool RunNetshElevated(string args)
+    {
+        var psi = new ProcessStartInfo("netsh", args)
+        {
+            Verb = "runas",
             UseShellExecute = true
         };
         try
         {
             using var p = Process.Start(psi);
             p?.WaitForExit();
-            var ok = RuleExists();
-            if (ok)
-            {
-                _server.Start(); // 授权成功即起 Web API 服务端 + UDP 广播发现
-            }
-            return ok;
+            return true;
         }
         catch (System.ComponentModel.Win32Exception)
         {
@@ -113,6 +139,13 @@ public sealed class LanSyncService : ILanSync
         {
             return false;
         }
+    }
+
+    /// <summary>从 netsh show rule 输出判定 LocalPort 是否等于当前端口（忽略行首空白差异）。</summary>
+    private static bool RulePortMatches(string output)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(output, @"LocalPort:\s*(\d+)");
+        return m.Success && m.Groups[1].Value == Port.ToString();
     }
 
     /// <summary>移除入站规则（同样提权）。</summary>

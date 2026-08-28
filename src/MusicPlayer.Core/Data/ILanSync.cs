@@ -26,6 +26,15 @@ public interface ILanSync
     /// <summary>同步结果事件（Android 客户端完成后触发；Windows 服务端不触发），供 UI 即时刷新状态。</summary>
     event Action<bool, string>? SyncStateChanged;
 
+    /// <summary>本端是否持有可复用的"记忆连接"（Android 客户端；Windows 服务端恒 false）。</summary>
+    bool HasMemory { get; }
+
+    /// <summary>立即再同步一次（Android 客户端：记忆→广播→扫描；Windows 服务端空实现）。</summary>
+    bool TrySyncNow();
+
+    /// <summary>清除记忆的连接（地址/key/对端显示名）并停用（Windows 服务端空实现）。</summary>
+    void ForgetMemory();
+
     /// <summary>关闭（删规则 / 停止广播）。</summary>
     bool TryDisable();
 }

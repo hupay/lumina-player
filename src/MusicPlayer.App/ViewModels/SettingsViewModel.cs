@@ -326,11 +326,19 @@ public sealed partial class SettingsViewModel : ObservableObject
             OnPropertyChanged(nameof(LanSyncStatus));
             OnPropertyChanged(nameof(HasLanEnabled));
             OnPropertyChanged(nameof(HasLanDeclined));
+            OnPropertyChanged(nameof(CanForgetLanMemory));
+            OnPropertyChanged(nameof(HasLanMemory));
         }
     }
 
     public bool HasLanEnabled => LanRulePresent;
     public bool HasLanDeclined => !LanRulePresent && LanDeclinedOnce;
+
+    /// <summary>是否记住了一条可复用的连接（Android 客户端）。</summary>
+    public bool HasLanMemory => _services.Lan.HasMemory;
+
+    /// <summary>已连接且持记忆时才提供"移除记忆"。</summary>
+    public bool CanForgetLanMemory => HasLanEnabled && _services.Lan.HasMemory;
 
     /// <summary>最近局域网同步连接记录。</summary>
     public ObservableCollection<SyncLogEntry> LanSyncLogs { get; } = [];
@@ -419,6 +427,8 @@ public sealed partial class SettingsViewModel : ObservableObject
             LanRulePresent = _services.Lan.RuleExists();
             Status = msg;
             OnPropertyChanged(nameof(LanSyncStatus));
+            OnPropertyChanged(nameof(HasLanMemory));
+            OnPropertyChanged(nameof(CanForgetLanMemory));
             RefreshSyncLogs();
         });
     }
@@ -484,6 +494,25 @@ public sealed partial class SettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(HasLanEnabled));
         OnPropertyChanged(nameof(HasLanDeclined));
         Status = "局域网同步已关闭";
+    }
+
+    [RelayCommand]
+    private void SyncNow()
+    {
+        _services.Lan.TrySyncNow();
+        Status = "正在同步…";
+    }
+
+    [RelayCommand]
+    private void ForgetLanMemory()
+    {
+        _services.Lan.ForgetMemory();
+        LanRulePresent = false;
+        OnPropertyChanged(nameof(HasLanEnabled));
+        OnPropertyChanged(nameof(HasLanDeclined));
+        OnPropertyChanged(nameof(HasLanMemory));
+        OnPropertyChanged(nameof(CanForgetLanMemory));
+        Status = "已移除记忆的连接";
     }
 
     // ============ 数据导出 / 导入（zip，仅元数据+封面，不含歌曲文件） ============

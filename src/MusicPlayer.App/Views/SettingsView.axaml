@@ -377,7 +377,8 @@
             <TextBlock Text="与电脑在同一 WiFi 下双向同步：歌曲/歌单/统计/音乐文件。下载到本机的歌曲存「下载/MusicPlayer」。"
                        FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
             <TextBlock Text="{Binding LanSyncStatus}" FontSize="12" Foreground="{DynamicResource ChampagneBrush}" />
-            <StackPanel Orientation="Horizontal" Spacing="10">
+            <WrapPanel ItemSpacing="8">
+              <!-- 未连接 -->
               <Button Theme="{StaticResource ChampagneButton}" Content="开启" Padding="12,5"
                       IsVisible="{Binding HasLanDeclined, Converter={StaticResource InverseBool}}"
                       Command="{Binding EnableLanSyncCommand}" />
@@ -385,9 +386,14 @@
                       IsVisible="{Binding HasLanDeclined}"
                       Command="{Binding EnableLanSyncCommand}"
                       ToolTip.Tip="上次未发现电脑或失败，可再次点击重试" />
-              <Button Content="关闭" Padding="12,5" IsVisible="{Binding HasLanEnabled}"
+              <!-- 已连接：同步 / 断开连接(保留记忆) / 移除记忆 -->
+              <Button Content="同步" Padding="10,5" IsVisible="{Binding HasLanEnabled}"
+                      Command="{Binding SyncNowCommand}" />
+              <Button Content="断开连接" Padding="10,5" IsVisible="{Binding HasLanEnabled}"
                       Command="{Binding DisableLanSyncCommand}" />
-            </StackPanel>
+              <Button Content="移除记忆" Padding="10,5" IsVisible="{Binding CanForgetLanMemory}"
+                      Command="{Binding ForgetLanMemoryCommand}" />
+            </WrapPanel>
             <TextBlock Text="请先确保电脑端已开启局域网同步；手机无需额外授权。"
                        FontSize="11" Foreground="{DynamicResource MutedDimBrush}" TextWrapping="Wrap" />
             <StackPanel Spacing="8">

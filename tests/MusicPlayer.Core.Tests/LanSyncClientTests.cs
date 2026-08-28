@@ -159,14 +159,15 @@ public class LanSyncClientTests
     }
 
     [Fact]
-    public async Task Sync_downloads_missing_and_uploads_have_but_absent()
+    public async Task Sync_downloads_have_and_uploads_missing()
     {
-        // merge 返回 missingHere=[M1], haveHere=[H1]（本地有 H1 文件）+ [H2]（本地无文件→跳过）
+        // merge 返回 haveHere=[H1,H2]（PC 有）：H1 本地无→下载，H2 已在本地→去重跳过
+        //            missingHere=[M1,M2]（PC 缺）：M1 本地有文件→上传，M2 无本地文件→跳过
         var handler = new StubHttpHandler(req =>
         {
             var u = req.RequestUri!.ToString();
             if (u.Contains("/merge"))
-                return Json("""{"missingHere":["M1"],"haveHere":["H1","H2"]}""");
+                return Json("""{"missingHere":["M1","M2"],"haveHere":["H1","H2"]}""");
             if (u.Contains("action=download"))
                 return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([1, 2, 3]) };
             if (u.Contains("action=upload"))
@@ -175,14 +176,55 @@ public class LanSyncClientTests
         });
         var client = new LanSyncClient(handler);
         using var dir = new TempDir();
-        var local = Path.Combine(dir.Path, "H1.audio");
-        File.WriteAllBytes(local, [5]);
+        var m1File = Path.Combine(dir.Path, "M1.audio");
+        File.WriteAllBytes(m1File, [5]);
 
-        var summary = await client.SyncAsync("http://pc:1", new LanManifestDto(), dir.Path,
-            new Dictionary<string, string> { ["H1"] = local, ["H2"] = Path.Combine(dir.Path, "missing.audio") });
+        var mine = new LanManifestDto();
+        mine.Songs.Add(new LanSongDto { AudioKey = "H2" }); // 已在本地的 PC 歌曲
+        mine.Songs.Add(new LanSongDto { AudioKey = "M1" });
+        mine.Songs.Add(new LanSongDto { AudioKey = "M2" });
 
-        Assert.Equal(1, summary.Downloaded);
-        Assert.Equal(1, summary.Uploaded);
-        Assert.Equal(1, summary.Duplicate); // H2 无本地文件 → 计为 duplicate
+        var summary = await client.SyncAsync("http://pc:1", mine, dir.Path,
+            new Dictionary<string, string> { ["M1"] = m1File });
+
+        Assert.Equal(1, summary.Downloaded); // 仅 H1（H2 已在本地跳过）
+        Assert.Equal(1, summary.Uploaded);   // 仅 M1（M2 无本地文件跳过）
+        Assert.Equal(2, summary.Duplicate);  // H2（已本地）+ M2（无文件）
+    }
+
+    [Fact]
+    public async Task Probe_returns_peer_on_ok()
+    {
+        var handler = new StubHttpHandler(req => Json("{}"));
+        var client = new LanSyncClient(handler);
+
+        var (peer, err) = await client.ProbePeerAsync("http://pc:1");
+
+        Assert.Null(err);
+        Assert.NotNull(peer);
+    }
+
+    [Fact]
+    public async Task Probe_reports_key_error_on_401()
+    {
+        var handler = new StubHttpHandler(req => new HttpResponseMessage(HttpStatusCode.Unauthorized));
+        var client = new LanSyncClient(handler);
+
+        var (peer, err) = await client.ProbePeerAsync("http://pc:1");
+
+        Assert.Null(peer);
+        Assert.Contains("key", err, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Probe_reports_unreachable_on_refused()
+    {
+        var handler = new StubHttpHandler(_ => throw new HttpRequestException());
+        var client = new LanSyncClient(handler);
+
+        var (peer, err) = await client.ProbePeerAsync("http://pc:1");
+
+        Assert.Null(peer);
+        Assert.Contains("不可达", err);
     }
 }
