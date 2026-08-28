@@ -17,27 +17,26 @@
                    Margin="0,0,0,4" IsVisible="{Binding FirstLaunchText.Length}" />
       </Grid>
 
-      <!-- 最爱单曲（小方块） -->
-      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
-        <Border Grid.Column="1" IsVisible="{Binding FavoriteSong, Converter={StaticResource NotNullToBool}}"
-                Background="{DynamicResource InkRaisedBrush}"
-                BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1" CornerRadius="12" Padding="12,8">
-          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
-            <Border Grid.Column="0" Width="44" Height="44" CornerRadius="8" ClipToBounds="True"
-                    Background="{DynamicResource InkSoftBrush}">
-              <Image Source="{Binding FavoriteSong.Cover}" Stretch="UniformToFill" />
-            </Border>
-            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-              <TextBlock Text="我最爱" FontSize="10" Foreground="{DynamicResource MutedBrush}" />
-              <TextBlock Text="{Binding FavoriteSong.Title}" FontSize="13" FontWeight="SemiBold"
-                         Foreground="{DynamicResource CreamBrush}" TextTrimming="CharacterEllipsis" />
-            </StackPanel>
-            <Button Grid.Column="2" Theme="{StaticResource ChampagneButton}" Content="▶" Padding="10,5"
-                    VerticalAlignment="Center" Command="{Binding PlaySongCommand}"
-                    CommandParameter="{Binding FavoriteSong}" />
-          </Grid>
-        </Border>
-      </Grid>
+      <!-- 最爱单曲（横通卡片：左封面 + 文字，右播放键） -->
+      <Border IsVisible="{Binding FavoriteSong, Converter={StaticResource NotNullToBool}}"
+              Background="{DynamicResource InkRaisedBrush}"
+              BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1" CornerRadius="12" Padding="12,8">
+        <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="10">
+          <Border Grid.Column="0" Width="44" Height="44" CornerRadius="8" ClipToBounds="True"
+                  Background="{DynamicResource InkSoftBrush}">
+            <Image Source="{Binding FavoriteSong.Cover}" Stretch="UniformToFill" />
+          </Border>
+          <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2"
+                      HorizontalAlignment="Left">
+            <TextBlock Text="我最爱" FontSize="10" Foreground="{DynamicResource MutedBrush}" />
+            <TextBlock Text="{Binding FavoriteSong.Title}" FontSize="13" FontWeight="SemiBold"
+                       Foreground="{DynamicResource CreamBrush}" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+          <Button Grid.Column="2" Theme="{StaticResource ChampagneButton}" Content="▶" Padding="10,5"
+                  VerticalAlignment="Center" HorizontalAlignment="Right"
+                  Command="{Binding PlaySongCommand}" CommandParameter="{Binding FavoriteSong}" />
+        </Grid>
+      </Border>
 
       <!-- 总览 -->
       <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10">

@@ -1,4 +1,5 @@
 using System.Globalization;
+using Avalonia;
 using Avalonia.Data.Converters;
 using Avalonia.Media;
 
@@ -81,11 +82,15 @@ public sealed class MobileSizeConverter : IValueConverter
 
     public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
-        if (parameter is not string s || !double.TryParse(s, NumberStyles.Float, culture, out var desktop))
+        // XAML 里 ConverterParameter=150 可能是字符串也可能已被解析成数值，统一 ToString 再解析，避免取到原对象导致尺寸/圆角失效
+        var s = parameter?.ToString();
+        if (s is null || !double.TryParse(s, NumberStyles.Float, culture, out var desktop))
         {
             return value;
         }
-        return MusicPlayer.App.App.IsMobile ? desktop * MobileScale : desktop;
+        var v = MusicPlayer.App.App.IsMobile ? desktop * MobileScale : desktop;
+        // 目标类型是 CornerRadius（如歌手卡片的圆角）时返回 CornerRadius，否则 binding 无法把 double 转成 CornerRadius → 落成方角
+        return targetType == typeof(CornerRadius) ? new CornerRadius(v) : v;
     }
 
     public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
