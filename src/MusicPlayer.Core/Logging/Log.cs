@@ -35,4 +35,19 @@ public static class Log
             catch { /* 日志失败不影响主流程 */ }
         }
     }
+
+    /// <summary>记录 INFO 级日志（无异常时用，含局域网同步诊断）；写入 {logsDir}/app.log，未初始化静默。</summary>
+    public static void Info(string message)
+    {
+        if (_dir.Length == 0) return;
+        var line = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} [INFO] {message}";
+        lock (Lock)
+        {
+            try
+            {
+                File.AppendAllText(Path.Combine(_dir, "app.log"), line + Environment.NewLine);
+            }
+            catch { /* 日志失败不影响主流程 */ }
+        }
+    }
 }

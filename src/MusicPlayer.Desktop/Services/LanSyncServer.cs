@@ -132,14 +132,14 @@ public sealed class LanSyncServer : IDisposable
             if (req is null) return;
 
             // 带校验 key 的请求（手动粘贴地址连接）必须匹配且未过期；本地自动发现不带 key 放行
-            if (!ValidateAccess(req.PathAndQuery))
+            var accessOk = ValidateAccess(req.PathAndQuery);
+            var clientIp = (client.Client.RemoteEndPoint as IPEndPoint)?.Address?.ToString();
+            Log.Info($"LAN同步 req {req.Method} {req.Path} from {clientIp} hasKey={ParseQuery(req.PathAndQuery).TryGetValue("key", out _)} accessOk={accessOk}");
+            if (!accessOk)
             {
                 await WriteText(stream, 401, "key-invalid-or-expired");
                 return;
             }
-
-            // 记录"真正交换过信息"的客户端（/merge 换清单才算连接；/hello、/manifest 仅是探测/拉取）
-            var clientIp = (client.Client.RemoteEndPoint as IPEndPoint)?.Address?.ToString();
 
             var path = req.Path.Trim('/');
             if (path.StartsWith("file/"))
@@ -161,8 +161,10 @@ public sealed class LanSyncServer : IDisposable
                 case "merge":
                     var remote = JsonSerializer.Deserialize(req.Body, LanJsonContext.Default.LanManifestDto);
                     if (clientIp is not null) _clients[clientIp] = (remote?.DeviceName ?? "", DateTime.UtcNow);
+                    var mergeResult = Merge(remote); // Merge 内已应用对端歌单
+                    Log.Info($"LAN同步 /merge from {clientIp} device={remote?.DeviceName} songs={remote?.Songs.Count} playlists={remote?.Playlists.Count} -> haveHere={mergeResult.HaveHere.Count} missingHere={mergeResult.MissingHere.Count}");
                     await WriteBytes(stream, 200, "application/json",
-                        JsonSerializer.SerializeToUtf8Bytes(Merge(remote), LanJsonContext.Default.LanMergeResult));
+                        JsonSerializer.SerializeToUtf8Bytes(mergeResult, LanJsonContext.Default.LanMergeResult));
                     return;
                 default:
                     await WriteText(stream, 404, "not found");
@@ -176,18 +178,20 @@ public sealed class LanSyncServer : IDisposable
         var query = ParseQuery(req.PathAndQuery);
         var key = query.TryGetValue("a", out var k) ? k : "";
         var action = query.TryGetValue("action", out var a) ? a : "";
-        if (string.IsNullOrEmpty(key)) { await WriteText(stream, 400, "bad"); return; }
+        if (string.IsNullOrEmpty(key)) { Log.Info($"LAN同步 /file action={action} ?key -> 400 bad"); await WriteText(stream, 400, "bad"); return; }
 
         if (action == "download")
         {
             var song = _songs.GetByAudioKey(key);
             if (song is null || !File.Exists(song.FilePath))
             {
+                Log.Info($"LAN同步 /file download key={key} -> 404 missing (song={song is not null}, fileExists={song is not null && File.Exists(song.FilePath)})");
                 await WriteText(stream, 404, "missing");
                 return;
             }
             var bytes = await File.ReadAllBytesAsync(song.FilePath);
             // 附带内容 SHA-256，供对端校验完整性
+            Log.Info($"LAN同步 /file download key={key} title={song.DisplayTitle} bytes={bytes.Length}");
             await WriteBytes(stream, 200, "application/octet-stream", bytes,
                 new Dictionary<string, string> { [LanSyncProtocol.ContentShaHeader] = LanSyncProtocol.Sha256Hex(bytes) });
         }
@@ -200,10 +204,12 @@ public sealed class LanSyncServer : IDisposable
             if (!string.IsNullOrEmpty(expected) &&
                 !string.Equals(expected, LanSyncProtocol.Sha256Hex(req.Body), StringComparison.OrdinalIgnoreCase))
             {
+                Log.Info($"LAN同步 /file upload key={key} -> 400 hash-mismatch bytes={req.Body.Length}");
                 await WriteText(stream, 400, "hash-mismatch");
                 return;
             }
             await File.WriteAllBytesAsync(Path.Combine(dir, key + ".audio"), req.Body);
+            Log.Info($"LAN同步 /file upload key={key} bytes={req.Body.Length} -> 200 ok");
             await WriteText(stream, 200, "ok");
         }
         else
