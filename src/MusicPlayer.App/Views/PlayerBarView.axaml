@@ -3,22 +3,22 @@
              x:Class="MusicPlayer.Views.PlayerBarView"
              x:DataType="vm:PlayerBarViewModel"
              xmlns:vm="using:MusicPlayer.ViewModels">
-  <Border Padding="14,8">
-    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="18">
+  <Border Padding="12,8">
+    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
       <!-- 左：封面 + 歌名/歌手（点击跳转正在播放页） -->
-      <Button Grid.Column="0" Background="Transparent" BorderThickness="0" Padding="0" Width="220"
+      <Button Grid.Column="0" Background="Transparent" BorderThickness="0" Padding="0"
               HorizontalContentAlignment="Left" VerticalAlignment="Center"
               Command="{Binding OpenNowPlayingCommand}"
               ToolTip.Tip="查看正在播放">
         <StackPanel Orientation="Horizontal" Spacing="10">
-          <Border Width="44" Height="44" CornerRadius="8" ClipToBounds="True" Background="{DynamicResource InkSoftBrush}">
+          <Border Width="48" Height="48" CornerRadius="9" ClipToBounds="True" Background="{DynamicResource InkSoftBrush}">
             <Grid>
-              <TextBlock Text="♪" FontSize="20" Foreground="{DynamicResource MutedDimBrush}"
+              <TextBlock Text="♪" FontSize="22" Foreground="{DynamicResource MutedDimBrush}"
                          HorizontalAlignment="Center" VerticalAlignment="Center" />
               <Image Source="{Binding Cover}" Stretch="UniformToFill" />
             </Grid>
           </Border>
-          <StackPanel VerticalAlignment="Center" Spacing="2">
+          <StackPanel VerticalAlignment="Center" Spacing="3" MaxWidth="180">
             <TextBlock Text="{Binding Title}"
                        Foreground="{DynamicResource CreamBrush}"
                        FontSize="13"
@@ -32,31 +32,56 @@
         </StackPanel>
       </Button>
 
-      <!-- 中：传输控制 + 进度 + 时间，整成一排 -->
-      <Grid Grid.Column="1" ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="10" VerticalAlignment="Center">
-        <Button Grid.Column="0" Theme="{StaticResource IconButton}" Content="⏮" FontSize="16"
-                Height="46" VerticalContentAlignment="Center"
-                Command="{Binding PreviousCommand}" />
-        <Button Grid.Column="1" Theme="{StaticResource PlayButton}"
-                Command="{Binding TogglePlayPauseCommand}">
-          <Grid Width="20" Height="20">
-            <Path Data="M6,3 L19,11 L6,19 Z"
-                  Fill="#16161A"
-                  IsVisible="{Binding IsPlaying, Converter={StaticResource InverseBool}}" />
-            <StackPanel Orientation="Horizontal" Spacing="3"
+      <!-- 中：上一首/播放/下一首/随机 + 进度 + 时间，矢量图标与播放键同高 -->
+      <Grid Grid.Column="1" ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto" ColumnSpacing="8" VerticalAlignment="Center">
+        <Button Grid.Column="0" Theme="{StaticResource IconButton}" Width="40" Height="44"
+                Command="{Binding PreviousCommand}" ToolTip.Tip="上一首">
+          <Grid Width="22" Height="22">
+            <Path Data="M7,3 H11 V21 H7 Z M22,3 L9,12 L22,21 Z"
+                  Fill="{DynamicResource ChampagneBrush}" Stretch="Uniform"
+                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Grid>
+        </Button>
+        <Button Grid.Column="1" Theme="{StaticResource PlayButton}" Width="44" Height="44" CornerRadius="22"
+                Command="{Binding TogglePlayPauseCommand}" ToolTip.Tip="播放/暂停">
+          <Grid Width="22" Height="22">
+            <Path Data="M8,4 L19,12 L8,20 Z"
+                  Fill="{DynamicResource InkBrush}" Stretch="Uniform"
+                  HorizontalAlignment="Center" VerticalAlignment="Center"
+                  IsVisible="{Binding IsPlaying, Converter={StaticResource InverseBool}}">
+              <Path.RenderTransform>
+                <!-- 播放三角形右移 1.5px，让"视觉重心"（质量偏左的底边）落在圆心 -->
+                <TranslateTransform X="1.5" />
+              </Path.RenderTransform>
+            </Path>
+            <StackPanel Orientation="Horizontal" Spacing="4"
                         IsVisible="{Binding IsPlaying}"
                         HorizontalAlignment="Center" VerticalAlignment="Center">
-              <Border Width="5" Height="14" CornerRadius="1.5" Background="#16161A" />
-              <Border Width="5" Height="14" CornerRadius="1.5" Background="#16161A" />
+              <Border Width="5" Height="14" CornerRadius="1.5" Background="{DynamicResource InkBrush}" />
+              <Border Width="5" Height="14" CornerRadius="1.5" Background="{DynamicResource InkBrush}" />
             </StackPanel>
           </Grid>
         </Button>
-        <Button Grid.Column="2" Theme="{StaticResource IconButton}" Content="⏭" FontSize="16"
-                Height="46" VerticalContentAlignment="Center"
-                Command="{Binding NextCommand}" />
+        <Button Grid.Column="2" Theme="{StaticResource IconButton}" Width="40" Height="44"
+                Command="{Binding NextCommand}" ToolTip.Tip="下一首">
+          <Grid Width="22" Height="22">
+            <Path Data="M17,3 H13 V21 H17 Z M2,3 L15,12 L2,21 Z"
+                  Fill="{DynamicResource ChampagneBrush}" Stretch="Uniform"
+                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Grid>
+        </Button>
+        <!-- 随机/循环：矢量图标，激活时金色 -->
+        <Button Grid.Column="3" Theme="{StaticResource IconButton}" Width="40" Height="44"
+                Command="{Binding CyclePlayModeCommand}"
+                ToolTip.Tip="{Binding PlayModeText}">
+          <Grid Width="22" Height="22">
+            <Path Data="{Binding PlayModePath}" Stretch="Uniform"
+                  HorizontalAlignment="Center" VerticalAlignment="Center"
+                  Fill="{Binding PlayModeActive, Converter={StaticResource BoolToBrush}}" />
+          </Grid>
+        </Button>
 
-        <Slider Grid.Column="3"
-                
+        <Slider Grid.Column="4"
                 Minimum="0"
                 Maximum="100"
                 Value="{Binding SeekPercent}"
@@ -64,7 +89,7 @@
                 PointerPressed="OnSeekPressed"
                 PointerReleased="OnSeekReleased" />
 
-        <TextBlock Grid.Column="4" VerticalAlignment="Center"
+        <TextBlock Grid.Column="5" VerticalAlignment="Center"
                    FontSize="11" Foreground="{DynamicResource MutedBrush}">
           <Run Text="{Binding PositionText}" />
           <Run Text=" / " />
@@ -72,18 +97,14 @@
         </TextBlock>
       </Grid>
 
-      <!-- 右：随机/循环 + 音量 + 百分比 -->
+      <!-- 右：音量 + 百分比 -->
       <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-        <Button Theme="{StaticResource IconButton}"
-                Content="{Binding PlayModeGlyph}"
-                FontFamily="Segoe MDL2 Assets"
-                FontSize="15"
-                Height="30" VerticalAlignment="Center"
-                Foreground="{Binding PlayModeActive, Converter={StaticResource BoolToBrush}}"
-                ToolTip.Tip="{Binding PlayModeText}"
-                Command="{Binding CyclePlayModeCommand}" />
+        <TextBlock Text="{Binding VolumePercentText}"
+                   FontSize="11"
+                   Foreground="{DynamicResource MutedBrush}"
+                   Width="34"
+                   VerticalAlignment="Center" />
         <Slider Width="92"
-                
                 Minimum="0"
                 Maximum="100"
                 Value="{Binding VolumePercent}"
@@ -91,11 +112,6 @@
                 MinHeight="30"
                 Margin="6,0,0,0"
                 PointerReleased="OnVolumeReleased" />
-        <TextBlock Text="{Binding VolumePercentText}"
-                   FontSize="11"
-                   Foreground="{DynamicResource MutedBrush}"
-                   Width="34"
-                   VerticalAlignment="Center" />
       </StackPanel>
     </Grid>
   </Border>

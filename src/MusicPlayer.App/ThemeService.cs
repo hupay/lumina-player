@@ -33,6 +33,13 @@ public static class ThemeService
             }
         };
 
+        // 进度/音量滑块：已填充轨 + 滑块随主题色（未填充轨保持深灰中性，保证对比）
+        app.Resources["SliderTrackValueFill"] = new SolidColorBrush(accent);
+        app.Resources["SliderTrackValueFillPointerOver"] = new SolidColorBrush(Lerp(accent, Colors.White, 0.12f));
+        app.Resources["SliderTrackValueFillPressed"] = new SolidColorBrush(Lerp(accent, Colors.Black, 0.15f));
+        app.Resources["SliderThumbFill"] = new SolidColorBrush(accent);
+        app.Resources["SliderThumbFillPointerOver"] = new SolidColorBrush(Lerp(accent, Colors.White, 0.12f));
+
         // 页面底色随主题色派生：暗色调里带一点主题色相（整个页面同色调）
         var inkTinted = Lerp(accent, ink, 0.88f);
         app.Resources["InkBrush"] = new SolidColorBrush(inkTinted);

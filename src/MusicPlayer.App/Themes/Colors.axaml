@@ -14,6 +14,9 @@
   <!-- 玫瑰金辅助 -->
   <SolidColorBrush x:Key="RoseGoldBrush" Color="#D4B48F" />
 
+  <!-- 状态语义色 -->
+  <SolidColorBrush x:Key="SuccessBrush" Color="#5DA05B" />
+
   <!-- 文字 -->
   <SolidColorBrush x:Key="CreamBrush" Color="#F2EDE3" />
   <SolidColorBrush x:Key="MutedBrush" Color="#8A8578" />

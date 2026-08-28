@@ -114,7 +114,7 @@
     <!-- 创建歌单 遮罩面板（TextBox 位于主窗口，主题可靠可见） -->
     <Grid IsVisible="{Binding Library.IsCreatingNewPlaylist}" Background="#88000000">
       <Border Width="360" VerticalAlignment="Center" HorizontalAlignment="Center"
-              Background="#1D1D22" BorderBrush="#3A3A42" BorderThickness="1" CornerRadius="16"
+              Background="{DynamicResource InkRaisedBrush}" BorderBrush="{DynamicResource HairlineLightBrush}" BorderThickness="1" CornerRadius="16"
               Padding="20" BoxShadow="0 12 40 0 #88000000">
         <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="14">
           <TextBlock Grid.Row="0" Text="新建歌单" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource CreamBrush}" />
@@ -132,7 +132,7 @@
     <!-- 重命名歌单 遮罩面板 -->
     <Grid IsVisible="{Binding Library.IsRenamingPlaylist}" Background="#88000000">
       <Border Width="360" VerticalAlignment="Center" HorizontalAlignment="Center"
-              Background="#1D1D22" BorderBrush="#3A3A42" BorderThickness="1" CornerRadius="16"
+              Background="{DynamicResource InkRaisedBrush}" BorderBrush="{DynamicResource HairlineLightBrush}" BorderThickness="1" CornerRadius="16"
               Padding="20" BoxShadow="0 12 40 0 #88000000">
         <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="14">
           <TextBlock Grid.Row="0" Text="重命名歌单" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource CreamBrush}" />
@@ -150,7 +150,7 @@
     <!-- 删除文件夹 确认遮罩 -->
     <Grid IsVisible="{Binding Settings.IsConfirmRemove}" Background="#88000000">
       <Border Width="380" VerticalAlignment="Center" HorizontalAlignment="Center"
-              Background="#1D1D22" BorderBrush="#3A3A42" BorderThickness="1" CornerRadius="16"
+              Background="{DynamicResource InkRaisedBrush}" BorderBrush="{DynamicResource HairlineLightBrush}" BorderThickness="1" CornerRadius="16"
               Padding="20" BoxShadow="0 12 40 0 #88000000">
         <StackPanel Spacing="14">
           <TextBlock Text="删除扫描目录" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource CreamBrush}" />

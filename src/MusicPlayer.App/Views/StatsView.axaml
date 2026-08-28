@@ -161,8 +161,8 @@
                       </Border>
                       <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center" VerticalAlignment="Bottom"
                                   Margin="0,0,0,40">
-                        <Ellipse Width="6" Height="6" Fill="#5DA05B" IsVisible="{Binding Started}" />
-                        <Ellipse Width="6" Height="6" Fill="#3A3A42" IsVisible="{Binding Closed}" />
+                        <Ellipse Width="6" Height="6" Fill="{DynamicResource SuccessBrush}" IsVisible="{Binding Started}" />
+                        <Ellipse Width="6" Height="6" Fill="{DynamicResource HairlineLightBrush}" IsVisible="{Binding Closed}" />
                       </StackPanel>
                     </Grid>
                   </Border>
@@ -177,7 +177,7 @@
 
   <!-- 某天悬浮卡片 -->
   <Popup IsOpen="{Binding IsDayCardOpen, Mode=TwoWay}" IsLightDismissEnabled="True" Placement="Center">
-    <Border Width="320" Background="#1D1D22" BorderBrush="#3A3A42" BorderThickness="1" CornerRadius="14"
+    <Border Width="320" Background="{DynamicResource InkRaisedBrush}" BorderBrush="{DynamicResource HairlineLightBrush}" BorderThickness="1" CornerRadius="16"
             Padding="18" BoxShadow="0 12 40 0 #88000000">
       <StackPanel Spacing="12">
         <TextBlock Text="{Binding DayTitle}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource CreamBrush}" />

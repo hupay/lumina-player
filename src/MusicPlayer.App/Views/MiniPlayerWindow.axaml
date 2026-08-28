@@ -49,13 +49,19 @@
                           Opacity="0.65" />
       <Button Grid.Column="3" Theme="{StaticResource PlayButton}" VerticalAlignment="Center"
               Command="{Binding TogglePlayPauseCommand}">
-        <Grid Width="20" Height="20">
-          <Path Data="M6,3 L19,11 L6,19 Z" Fill="#16161A"
-                IsVisible="{Binding IsPlaying, Converter={StaticResource InverseBool}}" />
-          <StackPanel Orientation="Horizontal" Spacing="3" IsVisible="{Binding IsPlaying}"
+        <Grid Width="22" Height="22">
+          <Path Data="M8,4 L19,12 L8,20 Z" Fill="{DynamicResource InkBrush}" Stretch="Uniform"
+                HorizontalAlignment="Center" VerticalAlignment="Center"
+                IsVisible="{Binding IsPlaying, Converter={StaticResource InverseBool}}">
+            <!-- 播放三角形右移 1.5px，让"视觉重心"（质量偏左的底边）落在圆心 -->
+            <Path.RenderTransform>
+              <TranslateTransform X="1.5" />
+            </Path.RenderTransform>
+          </Path>
+          <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding IsPlaying}"
                       HorizontalAlignment="Center" VerticalAlignment="Center">
-            <Border Width="5" Height="14" CornerRadius="1.5" Background="#16161A" />
-            <Border Width="5" Height="14" CornerRadius="1.5" Background="#16161A" />
+            <Border Width="5" Height="14" CornerRadius="1.5" Background="{DynamicResource InkBrush}" />
+            <Border Width="5" Height="14" CornerRadius="1.5" Background="{DynamicResource InkBrush}" />
           </StackPanel>
         </Grid>
       </Button>
@@ -63,7 +69,7 @@
     </Border>
     <!-- 右上角关闭迷你模式 -->
     <Button Content="✕" FontSize="11" Padding="6,3"
-            Background="Transparent" Foreground="#8A8578" BorderThickness="0" CornerRadius="6"
+            Background="Transparent" Foreground="{DynamicResource MutedBrush}" BorderThickness="0" CornerRadius="6"
             Cursor="Hand" Click="OnOpenMain" ToolTip.Tip="退出迷你模式"
             HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,11,14,0" />
   </Grid>
