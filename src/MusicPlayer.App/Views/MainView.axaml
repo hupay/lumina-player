@@ -109,9 +109,15 @@
                         Command="{Binding PlayerBar.CyclePlayModeCommand}"
                         ToolTip.Tip="{Binding PlayerBar.PlayModeText}">
                   <Grid Width="22" Height="22">
+                    <!-- 随机/循环：激活用主题色 ChampagneBrush（DynamicResource 随主题变），顺序模式用灰 -->
                     <Path Data="{Binding PlayerBar.PlayModePath}" Stretch="Uniform"
                           HorizontalAlignment="Center" VerticalAlignment="Center"
-                          Fill="{Binding PlayerBar.PlayModeActive, Converter={StaticResource BoolToBrush}}" />
+                          IsVisible="{Binding PlayerBar.PlayModeActive}"
+                          Fill="{DynamicResource ChampagneBrush}" />
+                    <Path Data="{Binding PlayerBar.PlayModePath}" Stretch="Uniform"
+                          HorizontalAlignment="Center" VerticalAlignment="Center"
+                          IsVisible="{Binding PlayerBar.PlayModeActive, Converter={StaticResource InverseBool}}"
+                          Fill="{DynamicResource MutedBrush}" />
                   </Grid>
                 </Button>
               </StackPanel>

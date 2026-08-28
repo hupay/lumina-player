@@ -75,9 +75,15 @@
                 Command="{Binding CyclePlayModeCommand}"
                 ToolTip.Tip="{Binding PlayModeText}">
           <Grid Width="22" Height="22">
+            <!-- 随机/循环：激活用主题色 ChampagneBrush（DynamicResource 随主题变），顺序模式用灰 -->
             <Path Data="{Binding PlayModePath}" Stretch="Uniform"
                   HorizontalAlignment="Center" VerticalAlignment="Center"
-                  Fill="{Binding PlayModeActive, Converter={StaticResource BoolToBrush}}" />
+                  IsVisible="{Binding PlayModeActive}"
+                  Fill="{DynamicResource ChampagneBrush}" />
+            <Path Data="{Binding PlayModePath}" Stretch="Uniform"
+                  HorizontalAlignment="Center" VerticalAlignment="Center"
+                  IsVisible="{Binding PlayModeActive, Converter={StaticResource InverseBool}}"
+                  Fill="{DynamicResource MutedBrush}" />
           </Grid>
         </Button>
 
