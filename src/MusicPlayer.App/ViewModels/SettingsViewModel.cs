@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Avalonia.Input.Platform;
 using Avalonia.Media;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -64,6 +65,9 @@ public sealed partial class SettingsViewModel : ObservableObject
 
         // 局域网同步真实状态（检测防火墙规则）
         RefreshLanStatus();
+
+        // Android 客户端同步完成（成功/失败）即时刷新状态；Windows 服务端不触发（空实现）
+        _services.Lan.SyncStateChanged += OnLanSyncStateChanged;
     }
 
     public ObservableCollection<string> ScanFolders { get; } = [];
@@ -301,7 +305,11 @@ public sealed partial class SettingsViewModel : ObservableObject
             // PeerSummary：Windows=已连接的手机；Android=所连的电脑
             var peer = _services.Lan.PeerSummary;
             if (LanRulePresent && peer.Length > 0) return $"已开启 · 已连接 {peer}";
-            if (LanRulePresent) return $"已开启（端口 {LanPort}，等待连接）";
+            if (LanRulePresent)
+                // 平台文案区分：Windows=服务端等手机来连；Android=客户端正主动连电脑
+                return MusicPlayer.App.App.IsMobile
+                    ? "已开启，正在连接电脑…"
+                    : $"已开启（端口 {LanPort}，等待手机连接）";
             if (peer.Length > 0) return $"已连接 {peer}";
             return "未开启";
         }
@@ -330,7 +338,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     private void RefreshSyncLogs()
     {
         LanSyncLogs.Clear();
-        foreach (var l in _services.SyncLog.Recent(15))
+        foreach (var l in _services.SyncLog.Recent(5))
         {
             LanSyncLogs.Add(l);
         }
@@ -377,15 +385,42 @@ public sealed partial class SettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(HasLanDeclined));
     }
 
-    /// <summary>开启局域网同步期间周期刷新状态（停止条件：关闭同步）。不跑 netsh，仅刷新展示。</summary>
+    /// <summary>
+    /// 开启局域网同步期间周期刷新状态（停止条件：关闭同步）。
+    /// 桌面端不跑 netsh 仅刷"已连接 N 台手机"实时计数；手机端回读启用状态（发现失败会回滚为 0）避免卡死"等待连接"。
+    /// </summary>
     private async Task RefreshLanStatusLoop()
     {
         while (LanRulePresent)
         {
             await Task.Delay(5000);
             if (!LanRulePresent) break;
-            await Dispatcher.UIThread.InvokeAsync(() => OnPropertyChanged(nameof(LanSyncStatus)));
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                if (!MusicPlayer.App.App.IsMobile)
+                {
+                    OnPropertyChanged(nameof(LanSyncStatus));
+                }
+                else
+                {
+                    LanRulePresent = _services.Lan.RuleExists(); // 手机端：回读 lan_sync_enabled
+                    RefreshSyncLogs();
+                    OnPropertyChanged(nameof(LanSyncStatus));
+                }
+            });
         }
+    }
+
+    /// <summary>Android 客户端同步完成回调（成功/失败均触发）：即时回读启用状态并刷新文案/日志。</summary>
+    private void OnLanSyncStateChanged(bool ok, string msg)
+    {
+        _ = Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            LanRulePresent = _services.Lan.RuleExists();
+            Status = msg;
+            OnPropertyChanged(nameof(LanSyncStatus));
+            RefreshSyncLogs();
+        });
     }
 
     // ============ 扫描连接（广播不可达时的手动回退；扫网段需用户确认） ============
@@ -403,6 +438,43 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     [RelayCommand]
     private void CancelScan() => IsConfirmScan = false;
+
+    // ============ 连接地址（PC 生成可复制、带 key/有效期；手机粘贴连接） ============
+    /// <summary>PC 端可复制的连接地址（含校验 key，30 分钟有效，多 IP 每行一个）；手机端为空。</summary>
+    public string LanAccessAddress => _services.Lan.AccessAddress;
+
+    [ObservableProperty] private string _pastedAddress = "";
+
+    [RelayCommand]
+    private async Task CopyAccessAddressAsync()
+    {
+        var addr = _services.Lan.AccessAddress;
+        if (string.IsNullOrWhiteSpace(addr))
+        {
+            Status = "请先开启局域网同步，再复制连接地址";
+            return;
+        }
+        var lifetime = Avalonia.Application.Current?.ApplicationLifetime
+            as Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime;
+        var win = lifetime?.MainWindow;
+        if (win is not null && Avalonia.Controls.TopLevel.GetTopLevel(win)?.Clipboard is { } cb)
+        {
+            await cb.SetTextAsync(addr);
+        }
+        Status = "连接地址已复制（30 分钟内有效），到手机粘贴即可连接";
+    }
+
+    [RelayCommand]
+    private void ConnectByAddress()
+    {
+        if (string.IsNullOrWhiteSpace(PastedAddress))
+        {
+            Status = "请粘贴电脑端复制的连接地址";
+            return;
+        }
+        Status = "正在用粘贴地址连接…";
+        _services.Lan.TryConnectByAddress(PastedAddress);
+    }
 
     [RelayCommand]
     private void DisableLanSync()

@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
@@ -17,6 +18,7 @@ public sealed class LanSyncClient
     public const int DiscoverPort = LanSyncProtocol.DiscoverPort;
 
     private readonly HttpClient _http;
+    private string _accessParams = ""; // "key=..&exp=.."，手动粘贴地址连接时携带，其余为空
 
     public LanSyncClient() : this(handler: null) { }
 
@@ -24,6 +26,17 @@ public sealed class LanSyncClient
         => _http = handler is null
             ? new HttpClient { Timeout = TimeSpan.FromSeconds(60) }
             : new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(60) };
+
+    /// <summary>设置手动连接地址携带的校验 key/过期时刻（之后所有请求自动附加）。</summary>
+    public void SetAccessKey(string key, long expiresAt)
+        => _accessParams = $"key={Uri.EscapeDataString(key)}&exp={expiresAt}";
+
+    /// <summary>清除校验 key（自动发现/扫描路径使用，不携带手动 key）。</summary>
+    public void ClearAccessKey() => _accessParams = "";
+
+    /// <summary>把 _accessParams 追加到请求 URL（已有 query 用 &amp;，否则用 ?）。</summary>
+    private string AppendAccess(string url)
+        => _accessParams.Length == 0 ? url : url + (url.Contains('?') ? "&" : "?") + _accessParams;
 
     /// <summary>
     /// 发现 PC：默认只监听 UDP 广播（被动、不主动探测，无弹窗）；
@@ -112,27 +125,27 @@ public sealed class LanSyncClient
     /// <summary>本机 IPv4 所在 /24 前缀；拿不到则 null。</summary>
     private static string? LocalPrefix()
     {
-        try
-        {
-            foreach (var addr in Dns.GetHostAddresses(Dns.GetHostName()))
-            {
-                if (addr.AddressFamily == AddressFamily.InterNetwork)
-                {
-                    var parts = addr.ToString().Split('.');
-                    return $"{parts[0]}.{parts[1]}.{parts[2]}";
-                }
-            }
-        }
-        catch { }
-        return null;
+        var ip = LanSyncProtocol.ResolveLocalIPv4();
+        if (ip is null) return null;
+        var parts = ip.Split('.');
+        return parts.Length == 4 ? $"{parts[0]}.{parts[1]}.{parts[2]}" : null;
     }
+
+    /// <summary>本机局域网 IPv4 候选（含排除本地/IPv6），见 <see cref="LanSyncProtocol.ResolveLocalIPv4All"/>。</summary>
+    public static IReadOnlyList<string> ResolveLocalIPv4All() => LanSyncProtocol.ResolveLocalIPv4All();
+
+    /// <summary>本机局域网 IPv4（优先私有网段），见 <see cref="LanSyncProtocol.ResolveLocalIPv4"/>。</summary>
+    public static string? ResolveLocalIPv4() => LanSyncProtocol.ResolveLocalIPv4();
+
+    /// <summary>本机 IPv4 展示文案，见 <see cref="LanSyncProtocol.DescribeLocalIPv4"/>。</summary>
+    public static string DescribeLocalIPv4() => LanSyncProtocol.DescribeLocalIPv4();
 
     /// <summary>获取对端设备信息（名称/IP/端口/平台），用于展示"已连接：设备名(ip)"。</summary>
     public async Task<LanPeerInfo?> GetPeerInfoAsync(string baseUrl, CancellationToken ct = default)
     {
         try
         {
-            var bytes = await _http.GetByteArrayAsync($"{baseUrl}/hello", ct);
+            var bytes = await _http.GetByteArrayAsync(AppendAccess($"{baseUrl}/hello"), ct);
             return JsonSerializer.Deserialize(bytes, LanJsonContext.Default.LanPeerInfo);
         }
         catch
@@ -144,7 +157,7 @@ public sealed class LanSyncClient
     /// <summary>拉取 PC 清单。</summary>
     public async Task<LanManifestDto?> GetManifestAsync(string baseUrl, CancellationToken ct = default)
     {
-        var bytes = await _http.GetByteArrayAsync($"{baseUrl}/manifest", ct);
+        var bytes = await _http.GetByteArrayAsync(AppendAccess($"{baseUrl}/manifest"), ct);
         return JsonSerializer.Deserialize(bytes, LanJsonContext.Default.LanManifestDto);
     }
 
@@ -152,7 +165,7 @@ public sealed class LanSyncClient
     public async Task<LanMergeResult> MergeAsync(string baseUrl, LanManifestDto mine, CancellationToken ct = default)
     {
         var body = JsonSerializer.SerializeToUtf8Bytes(mine, LanJsonContext.Default.LanManifestDto);
-        var resp = await _http.PostAsync($"{baseUrl}/merge", new ByteArrayContent(body), ct);
+        var resp = await _http.PostAsync(AppendAccess($"{baseUrl}/merge"), new ByteArrayContent(body), ct);
         var bytes = await resp.Content.ReadAsByteArrayAsync(ct);
         return JsonSerializer.Deserialize(bytes, LanJsonContext.Default.LanMergeResult) ?? new LanMergeResult();
     }
@@ -174,9 +187,23 @@ public sealed class LanSyncClient
         }
     }
 
-    /// <summary>从 PC 下载音频字节（不落盘；Android 用 MediaStore 写公共目录，PC 用 DownloadToAsync 落盘）。</summary>
+    /// <summary>
+    /// 从 PC 下载音频字节（不落盘；Android 用 MediaStore，PC 用 DownloadToAsync 落盘）。
+    /// 校验服务端返回的 SHA-256 头；不匹配或中途中断（长度不足）抛异常，调用方据此丢弃不计数。
+    /// </summary>
     public async Task<byte[]> DownloadBytesAsync(string baseUrl, string audioKey, CancellationToken ct = default)
-        => await _http.GetByteArrayAsync($"{baseUrl}/file?action=download&a={Uri.EscapeDataString(audioKey)}", ct);
+    {
+        using var resp = await _http.GetAsync(AppendAccess($"{baseUrl}/file?action=download&a={Uri.EscapeDataString(audioKey)}"), ct);
+        resp.EnsureSuccessStatusCode();
+        var bytes = await resp.Content.ReadAsByteArrayAsync(ct);
+        var expected = resp.Headers.TryGetValues(LanSyncProtocol.ContentShaHeader, out var vals) ? vals.FirstOrDefault() : null;
+        if (!string.IsNullOrEmpty(expected) &&
+            !string.Equals(expected, LanSyncProtocol.Sha256Hex(bytes), StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidDataException("下载内容校验失败（SHA-256 不匹配）");
+        }
+        return bytes;
+    }
 
     /// <summary>上传本地音频文件到 PC。</summary>
     public async Task<bool> UploadAsync(string baseUrl, string audioKey, string filePath, CancellationToken ct = default)
@@ -192,12 +219,14 @@ public sealed class LanSyncClient
         }
     }
 
-    /// <summary>上传字节（Android content:// 等需自读流时用，避免 File API）。</summary>
+    /// <summary>上传字节（Android content:// 等需自读流时用，避免 File API）。携带内容 SHA-256 供服务端校验。</summary>
     public async Task<bool> UploadBytesAsync(string baseUrl, string audioKey, byte[] bytes, CancellationToken ct = default)
     {
         try
         {
-            var resp = await _http.PostAsync($"{baseUrl}/file?action=upload&a={Uri.EscapeDataString(audioKey)}", new ByteArrayContent(bytes), ct);
+            var content = new ByteArrayContent(bytes);
+            content.Headers.TryAddWithoutValidation(LanSyncProtocol.ContentShaHeader, LanSyncProtocol.Sha256Hex(bytes));
+            var resp = await _http.PostAsync(AppendAccess($"{baseUrl}/file?action=upload&a={Uri.EscapeDataString(audioKey)}"), content, ct);
             return resp.IsSuccessStatusCode;
         }
         catch

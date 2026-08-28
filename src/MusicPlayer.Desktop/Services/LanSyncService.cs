@@ -15,17 +15,28 @@ public sealed class LanSyncService : ILanSync
 
     private readonly LanSyncServer _server;
 
-    /// <summary>服务端当前/最近连过的手机描述，供设置页"已连接"展示（空表示暂无客户端）。</summary>
+    /// <summary>Windows 为服务端，无"一次同步"结果事件；空实现以符合 ILanSync（在 UI 程序集订阅，此处从不触发）。</summary>
+#pragma warning disable CS0067 // 事件从不触发，符合接口声明的空实现
+    public event Action<bool, string>? SyncStateChanged;
+#pragma warning restore CS0067
+
+    /// <summary>可粘贴的连接地址（服务端生成，带校验 key/有效期，多 IP 每行一个）。</summary>
+    public string AccessAddress => _server.GetAccessAddress();
+
+    /// <summary>Windows 为服务端，不主动连手机；粘贴地址连接仅手机端有效。</summary>
+    public bool TryConnectByAddress(string address) => false;
+
+    /// <summary>服务端当前/最近同步过的手机描述，供设置页"已连接"展示（"手机名（ip）"，空表示暂无）。</summary>
     public string PeerSummary
     {
         get
         {
-            var ips = _server.ConnectedClientIps;
-            return ips.Count switch
+            var clients = _server.ConnectedClients;
+            return clients.Count switch
             {
                 0 => "",
-                1 => $"1 台手机（{ips[0]}）",
-                _ => $"{ips.Count} 台手机"
+                1 => clients[0],
+                _ => $"{clients.Count} 台手机"
             };
         }
     }

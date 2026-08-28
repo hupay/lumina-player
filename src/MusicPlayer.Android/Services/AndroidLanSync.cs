@@ -39,6 +39,9 @@ public sealed class AndroidLanSync : ILanSync
     /// <summary>对端描述：所连的电脑（设置页"已连接"）。空表示本次尚未连接成功。</summary>
     public string PeerSummary => _settings.Get("lan_peer") ?? "";
 
+    /// <summary>手机端不生成连接地址，只粘贴电脑端复制的地址。</summary>
+    public string AccessAddress => "";
+
     /// <summary>同步状态发生变化时通知（UI 线程刷新设置页状态）。</summary>
     public event Action<bool, string>? SyncStateChanged;
 
@@ -49,17 +52,19 @@ public sealed class AndroidLanSync : ILanSync
         {
             try
             {
+                _client.ClearAccessKey(); // 自动发现不携带手动 key
                 var baseUrl = await _client.DiscoverAsync(4000, allowScan);
                 if (baseUrl is null)
                 {
                     _settings.Set("lan_sync_enabled", "0");
+                    var ipInfo = LanSyncClient.DescribeLocalIPv4(); // 展示本机 IP，便于判断是否用了对的网段
                     var msg = allowScan
-                        ? "扫描本网段未发现电脑"
-                        : "未发现电脑（广播不可达）";
+                        ? $"扫描本网段未发现电脑（{ipInfo}）"
+                        : $"未发现电脑（广播不可达，{ipInfo}）";
                     _syncLog.Add("", "", null, "", "fail", msg);
                     SyncStateChanged?.Invoke(false, allowScan
-                        ? "扫描后仍未发现电脑：请确认电脑已开启同步且与本机处同一 WiFi"
-                        : "未发现电脑：请先确认电脑端已开启局域网同步并连同一 WiFi；仍失败可能是 AP/客户端隔离阻挡广播，可点「扫描连接」");
+                        ? $"扫描后仍未发现电脑：{ipInfo}。请确认电脑已开启同步且与本机同一 WiFi"
+                        : $"未发现电脑：{ipInfo}。请确认电脑端已开启同步并连同一 WiFi；仍失败可能是 AP/客户端隔离阻挡广播，可点「扫描连接」");
                     return;
                 }
                 // 拉取设备信息并持久化（设置页显示"已连接：名称(ip)"）
@@ -88,6 +93,70 @@ public sealed class AndroidLanSync : ILanSync
     public bool TryDisable()
     {
         _settings.Set("lan_sync_enabled", "0");
+        return true;
+    }
+
+    /// <summary>
+    /// 按粘贴的连接地址连接：解析多个 → 逐个 1s 超时探测 /hello（带 key）→ 取首个有效 → 同步。
+    /// 丢弃无响应的地址；保存首个有效并持久化 lan_peer。
+    /// </summary>
+    public bool TryConnectByAddress(string address)
+    {
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var candidates = LanSyncProtocol.ParseAccessAddresses(address);
+                if (candidates.Count == 0)
+                {
+                    _settings.Set("lan_sync_enabled", "0");
+                    _syncLog.Add("", "", null, "", "fail", "粘贴地址无效：未识别到带 key 的连接地址");
+                    SyncStateChanged?.Invoke(false, "粘贴的地址无效：需形如 http://ip:52301?key=..&exp=.. 且带校验 key");
+                    return;
+                }
+
+                // 逐个探测，1s 超时丢弃，取第一个有效
+                LanSyncProtocol.LanAccessAddress? valid = null;
+                foreach (var cand in candidates)
+                {
+                    try
+                    {
+                        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+                        _client.SetAccessKey(cand.Key, cand.ExpiresAt);
+                        var peer = await _client.GetPeerInfoAsync(cand.BaseUrl, cts.Token);
+                        if (peer is not null) { valid = cand; break; }
+                    }
+                    catch { /* 超时/失败 → 丢弃该地址 */ }
+                }
+
+                if (valid is null)
+                {
+                    _settings.Set("lan_sync_enabled", "0");
+                    _syncLog.Add("", "", null, "", "fail", "粘贴的地址均无响应");
+                    SyncStateChanged?.Invoke(false, "粘贴的地址都无响应：请确认电脑端已开启局域网同步，且地址在 30 分钟内有效");
+                    return;
+                }
+
+                // 用有效地址同步（key 已设置）
+                var peer2 = await _client.GetPeerInfoAsync(valid.BaseUrl);
+                if (peer2 is not null)
+                {
+                    _settings.Set("lan_peer", $"{peer2.Name}（{peer2.Ip}:{peer2.Port}）");
+                }
+                var ok = await SyncOnce(valid.BaseUrl);
+                _settings.Set("lan_sync_enabled", ok ? "1" : "0");
+                _syncLog.Add(peer2?.Name ?? "", peer2?.Ip ?? "", peer2?.Port, peer2?.Platform ?? "PC", ok ? "success" : "fail",
+                    ok ? "连接成功（粘贴地址）：" + peer2?.Name : "同步失败（粘贴地址）");
+                SyncStateChanged?.Invoke(ok,
+                    ok && peer2 is not null ? $"连接成功：{peer2.Name}（{peer2.Ip}:{peer2.Port}），同步完成"
+                    : ok ? "连接成功，已与电脑互通" : "同步失败，请重试");
+            }
+            catch (Exception ex)
+            {
+                MusicPlayer.Core.Logging.Log.Error("LanSync paste", ex);
+                SyncStateChanged?.Invoke(false, "粘贴连接异常：" + ex.Message);
+            }
+        });
         return true;
     }
 
@@ -138,7 +207,11 @@ public sealed class AndroidLanSync : ILanSync
 
     private LanManifestDto BuildLocalManifest()
     {
-        var manifest = new LanManifestDto();
+        var manifest = new LanManifestDto
+        {
+            // 带上设备名，供 PC 端"已连接"展示"手机名（ip）"
+            DeviceName = DeviceName()
+        };
         foreach (var s in _songs.All())
         {
             if (string.IsNullOrEmpty(s.AudioKey)) continue;
@@ -158,6 +231,15 @@ public sealed class AndroidLanSync : ILanSync
             manifest.Playlists.Add(item);
         }
         return manifest;
+    }
+
+    /// <summary>取 Android 设备名（厂商+型号），供 PC 端展示"已连接：名称(ip)"。</summary>
+    private static string DeviceName()
+    {
+        var m = global::Android.OS.Build.Manufacturer;
+        var model = global::Android.OS.Build.Model;
+        var name = string.IsNullOrWhiteSpace(m) ? model : $"{m} {model}";
+        return string.IsNullOrWhiteSpace(name) ? "Android 手机" : name;
     }
 
     /// <summary>用 MediaStore.Downloads 把音频写入公共目录 Download/MusicPlayer（Android 10+ 无需存储权限，用户可见）。</summary>

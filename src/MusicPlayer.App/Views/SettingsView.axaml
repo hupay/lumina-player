@@ -181,6 +181,13 @@
               </StackPanel>
               <TextBlock Text="首次开启会弹系统授权（UAC），同意后手机即可连接；拒绝后可再次开启。"
                          FontSize="11" Foreground="{DynamicResource MutedDimBrush}" TextWrapping="Wrap" />
+              <!-- 连接地址：复制到手机粘贴连接（带校验 key，30 分钟有效） -->
+              <StackPanel Spacing="6">
+                <TextBlock Text="连接地址（复制到手机粘贴）" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" />
+                <TextBox Text="{Binding LanAccessAddress}" IsReadOnly="True" AcceptsReturn="True"
+                         TextWrapping="Wrap" FontSize="11" MinHeight="26" />
+                <Button Content="复制地址" Padding="10,4" Command="{Binding CopyAccessAddressCommand}" />
+              </StackPanel>
               <TextBlock Text="最近连接" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" Margin="0,6,0,0" />
               <TextBlock Text="暂无连接记录" FontSize="11" Foreground="{DynamicResource MutedDimBrush}"
                          IsVisible="{Binding HasSyncLogs, Converter={StaticResource InverseBool}}" />
@@ -189,7 +196,7 @@
                   <DataTemplate x:DataType="data:SyncLogEntry">
                     <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="0,2">
                       <TextBlock Grid.Column="0" Text="{Binding Msg}" FontSize="11"
-                                 Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" />
+                                 Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
                       <TextBlock Grid.Column="1" Text="{Binding PeerName}" FontSize="11"
                                  Foreground="{DynamicResource ChampagneBrush}" />
                       <TextBlock Grid.Column="2" Text="{Binding Time, StringFormat='MM-dd HH:mm'}" FontSize="11"
@@ -401,12 +408,19 @@
                 </StackPanel>
               </Border>
             </StackPanel>
+            <!-- 或粘贴电脑端连接地址（带校验 key，30 分钟有效） -->
+            <StackPanel Spacing="6">
+              <TextBlock Text="或粘贴电脑端「连接地址」" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" />
+              <TextBox Text="{Binding PastedAddress}" AcceptsReturn="True" TextWrapping="Wrap"
+                       FontSize="11" MinHeight="26" PlaceholderText="http://192.168.x.x:52301?key=..&amp;exp=.." />
+              <Button Content="粘贴连接" Padding="10,4" Command="{Binding ConnectByAddressCommand}" />
+            </StackPanel>
             <ItemsControl ItemsSource="{Binding LanSyncLogs}" IsVisible="{Binding HasSyncLogs}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="data:SyncLogEntry">
                   <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="0,2">
                     <TextBlock Grid.Column="0" Text="{Binding Msg}" FontSize="11"
-                               Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" />
+                               Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
                     <TextBlock Grid.Column="1" Text="{Binding PeerName}" FontSize="11"
                                Foreground="{DynamicResource ChampagneBrush}" />
                     <TextBlock Grid.Column="2" Text="{Binding Time, StringFormat='MM-dd HH:mm'}" FontSize="11"

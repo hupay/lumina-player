@@ -41,6 +41,8 @@ public sealed class LanSongStatDto
 
 public sealed class LanManifestDto
 {
+    /// <summary>发送方设备名（手机连接时带上，供 PC 展示"已连接：名称(ip)"）。</summary>
+    [JsonPropertyName("deviceName")] public string DeviceName { get; set; } = "";
     [JsonPropertyName("songs")] public List<LanSongDto> Songs { get; set; } = [];
     [JsonPropertyName("playlists")] public List<LanPlaylistDto> Playlists { get; set; } = [];
     [JsonPropertyName("stats")] public LanStatsDto Stats { get; set; } = new();

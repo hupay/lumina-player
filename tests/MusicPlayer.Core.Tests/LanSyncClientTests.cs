@@ -86,6 +86,79 @@ public class LanSyncClientTests
     }
 
     [Fact]
+    public async Task Download_bytes_verifies_content_hash()
+    {
+        var body = new byte[] { 1, 2, 3, 4, 5 };
+        var hash = LanSyncProtocol.Sha256Hex(body);
+        var handler = new StubHttpHandler(req =>
+        {
+            Assert.Contains("action=download", req.RequestUri!.ToString());
+            var resp = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(body) };
+            resp.Headers.TryAddWithoutValidation(LanSyncProtocol.ContentShaHeader, hash);
+            return resp;
+        });
+        var client = new LanSyncClient(handler);
+
+        var got = await client.DownloadBytesAsync("http://pc:1", "K1");
+
+        Assert.Equal(body, got);
+    }
+
+    [Fact]
+    public async Task Download_bytes_throws_on_hash_mismatch()
+    {
+        var handler = new StubHttpHandler(req =>
+        {
+            var resp = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(new byte[] { 1, 2, 3 }) };
+            resp.Headers.TryAddWithoutValidation(LanSyncProtocol.ContentShaHeader, "deadbeef");
+            return resp;
+        });
+        var client = new LanSyncClient(handler);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => client.DownloadBytesAsync("http://pc:1", "K1"));
+    }
+
+    [Fact]
+    public async Task Upload_sends_sha256_header()
+    {
+        var body = new byte[] { 9, 8, 7 };
+        var handler = new StubHttpHandler(req =>
+        {
+            Assert.Equal(LanSyncProtocol.Sha256Hex(body), req.Content!.Headers.GetValues(LanSyncProtocol.ContentShaHeader).First());
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        });
+        var client = new LanSyncClient(handler);
+
+        Assert.True(await client.UploadBytesAsync("http://pc:1", "K1", body));
+    }
+
+    [Fact]
+    public void ParseAccessAddresses_splits_multiple_and_extracts_key()
+    {
+        var text = "http://192.168.1.5:52301?key=abc&exp=1000\nhttp://172.16.0.1:52301?key=def&exp=2000；plain_junk;http://bad";
+        var list = LanSyncProtocol.ParseAccessAddresses(text);
+
+        Assert.Equal(2, list.Count);
+        Assert.Equal("http://192.168.1.5:52301", list[0].BaseUrl);
+        Assert.Equal("abc", list[0].Key);
+        Assert.Equal(1000L, list[0].ExpiresAt);
+        Assert.Equal("http://172.16.0.1:52301", list[1].BaseUrl);
+        Assert.Equal("def", list[1].Key);
+    }
+
+    [Fact]
+    public void ParseAccessAddresses_ignores_missing_key_and_invalid()
+    {
+        var list = LanSyncProtocol.ParseAccessAddresses(
+            "http://192.168.1.5:52301 (无 key)\nhttp://192.168.1.6:52301?other=1\nnot-a-url\nhttp://192.168.1.7:52301?key=ok&exp=123");
+
+        Assert.Single(list);
+        Assert.Equal("http://192.168.1.7:52301", list[0].BaseUrl);
+        Assert.Equal("ok", list[0].Key);
+        Assert.Equal(123L, list[0].ExpiresAt);
+    }
+
+    [Fact]
     public async Task Sync_downloads_missing_and_uploads_have_but_absent()
     {
         // merge 返回 missingHere=[M1], haveHere=[H1]（本地有 H1 文件）+ [H2]（本地无文件→跳过）

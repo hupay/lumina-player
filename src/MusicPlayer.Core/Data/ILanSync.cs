@@ -1,3 +1,5 @@
+using System;
+
 namespace MusicPlayer.Core.Data;
 
 /// <summary>局域网同步的平台服务接口（Windows 管理防火墙规则；Android 管理广播/连接）。UI 只依赖本接口。</summary>
@@ -14,6 +16,15 @@ public interface ILanSync
 
     /// <summary>对端描述（Windows=已连接的手机；Android=所连的电脑），空表示暂无，用于设置页"已连接"。</summary>
     string PeerSummary { get; }
+
+    /// <summary>可粘贴的连接地址（Windows 服务端生成并带校验 key/有效期，多 IP 每行一个）；Android 不生成。</summary>
+    string AccessAddress { get; }
+
+    /// <summary>按粘贴地址连接（Android 解析多个、逐个 1s 超时探测、保存首个有效并同步；Windows 服务端忽略）。</summary>
+    bool TryConnectByAddress(string address);
+
+    /// <summary>同步结果事件（Android 客户端完成后触发；Windows 服务端不触发），供 UI 即时刷新状态。</summary>
+    event Action<bool, string>? SyncStateChanged;
 
     /// <summary>关闭（删规则 / 停止广播）。</summary>
     bool TryDisable();

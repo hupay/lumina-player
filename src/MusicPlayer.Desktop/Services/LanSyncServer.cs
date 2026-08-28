@@ -24,8 +24,8 @@ public sealed class LanSyncServer : IDisposable
     private readonly Database _db;
     private readonly string _dataDir;
 
-    /// <summary>最近连过的客户端（IP → 最后心跳）；仅用于展示"已连接 N 台手机"。</summary>
-    private readonly ConcurrentDictionary<string, DateTime> _clients = new();
+    /// <summary>已交换信息的客户端（IP → 名称+时间）；仅"真正同步过"（/merge 换清单）才算连接，/hello 探测不算。</summary>
+    private readonly ConcurrentDictionary<string, (string Name, DateTime Time)> _clients = new();
 
     private TcpListener? _listener;
     private CancellationTokenSource? _cts;
@@ -42,11 +42,42 @@ public sealed class LanSyncServer : IDisposable
 
     public bool Running => _listener is not null;
 
-    /// <summary>本次应用会话内连过的客户端数量（用于设置页"已连接 N 台手机"）。</summary>
+    /// <summary>本次应用会话内同步过的客户端数量（用于设置页"已连接 N 台手机"；仅 /merge 换清单才算）。</summary>
     public int ConnectedClientCount => _clients.Count;
 
-    /// <summary>连过的客户端 IP 列表（展示用）。</summary>
-    public IReadOnlyList<string> ConnectedClientIps => _clients.Keys.ToList();
+    /// <summary>同步过的客户端列表（展示用）："设备名（ip）"，无名称则仅 ip。</summary>
+    public IReadOnlyList<string> ConnectedClients
+        => _clients.Select(kv => kv.Value.Name.Length > 0 ? $"{kv.Value.Name}（{kv.Key}）" : kv.Key).ToList();
+
+    private string? _accessKey;
+    private long _accessExpiresAt;
+    private string? _accessAddress;
+
+    /// <summary>
+    /// 生成/返回当前可粘贴的连接地址（每行一个 http://ip:port?key=..&amp;exp=..，多个 IP 都列）。
+    /// 校验 key 由服务端生成，过期后重新生成；重复读取在同一次有效期内返回相同地址。
+    /// </summary>
+    public string GetAccessAddress()
+    {
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        if (string.IsNullOrEmpty(_accessKey) || _accessAddress is null || now > _accessExpiresAt)
+        {
+            _accessKey = Guid.NewGuid().ToString("N")[..16];
+            _accessExpiresAt = now + LanSyncProtocol.AccessKeyValidityMinutes * 60;
+            var ips = LanSyncProtocol.ResolveLocalIPv4All();
+            _accessAddress = string.Join("\n", ips.Select(ip => $"http://{ip}:{Port}?key={_accessKey}&exp={_accessExpiresAt}"));
+        }
+        return _accessAddress;
+    }
+
+    /// <summary>校验请求 query：带 key 的必须匹配且未过期；不带 key（本地自动发现/扫描）一律放行。</summary>
+    private bool ValidateAccess(string pathAndQuery)
+    {
+        var q = ParseQuery(pathAndQuery);
+        if (!q.TryGetValue("key", out var key)) return true; // 无 key = 自动发现，放行
+        if (string.IsNullOrEmpty(_accessKey) || key != _accessKey) return false;
+        return q.TryGetValue("exp", out var exp) && long.TryParse(exp, out var e) && e > DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+    }
 
     public void Start()
     {
@@ -97,14 +128,18 @@ public sealed class LanSyncServer : IDisposable
         using (client)
         using (var stream = client.GetStream())
         {
-            // 记录连上来的客户端（IP 级），供设置页展示"已连接 N 台手机"
-            if (client.Client.RemoteEndPoint is IPEndPoint ep)
-            {
-                _clients[ep.Address.ToString()] = DateTime.UtcNow;
-            }
-
             var req = await ReadRequest(stream);
             if (req is null) return;
+
+            // 带校验 key 的请求（手动粘贴地址连接）必须匹配且未过期；本地自动发现不带 key 放行
+            if (!ValidateAccess(req.PathAndQuery))
+            {
+                await WriteText(stream, 401, "key-invalid-or-expired");
+                return;
+            }
+
+            // 记录"真正交换过信息"的客户端（/merge 换清单才算连接；/hello、/manifest 仅是探测/拉取）
+            var clientIp = (client.Client.RemoteEndPoint as IPEndPoint)?.Address?.ToString();
 
             var path = req.Path.Trim('/');
             if (path.StartsWith("file/"))
@@ -125,6 +160,7 @@ public sealed class LanSyncServer : IDisposable
                     return;
                 case "merge":
                     var remote = JsonSerializer.Deserialize(req.Body, LanJsonContext.Default.LanManifestDto);
+                    if (clientIp is not null) _clients[clientIp] = (remote?.DeviceName ?? "", DateTime.UtcNow);
                     await WriteBytes(stream, 200, "application/json",
                         JsonSerializer.SerializeToUtf8Bytes(Merge(remote), LanJsonContext.Default.LanMergeResult));
                     return;
@@ -151,12 +187,22 @@ public sealed class LanSyncServer : IDisposable
                 return;
             }
             var bytes = await File.ReadAllBytesAsync(song.FilePath);
-            await WriteBytes(stream, 200, "application/octet-stream", bytes);
+            // 附带内容 SHA-256，供对端校验完整性
+            await WriteBytes(stream, 200, "application/octet-stream", bytes,
+                new Dictionary<string, string> { [LanSyncProtocol.ContentShaHeader] = LanSyncProtocol.Sha256Hex(bytes) });
         }
         else if (action == "upload")
         {
             var dir = Path.Combine(_dataDir, "sync");
             Directory.CreateDirectory(dir);
+            // 服务端同样校验内容 hash：不匹配（损坏/被截断）则丢弃并报 400
+            var expected = req.Headers.TryGetValue(LanSyncProtocol.ContentShaHeader, out var e) ? e : null;
+            if (!string.IsNullOrEmpty(expected) &&
+                !string.Equals(expected, LanSyncProtocol.Sha256Hex(req.Body), StringComparison.OrdinalIgnoreCase))
+            {
+                await WriteText(stream, 400, "hash-mismatch");
+                return;
+            }
             await File.WriteAllBytesAsync(Path.Combine(dir, key + ".audio"), req.Body);
             await WriteText(stream, 200, "ok");
         }
@@ -215,11 +261,20 @@ public sealed class LanSyncServer : IDisposable
     private async Task WriteText(NetworkStream stream, int status, string text)
         => await WriteBytes(stream, status, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes(text));
 
-    private static async Task WriteBytes(NetworkStream stream, int status, string contentType, byte[] body)
+    private static async Task WriteBytes(NetworkStream stream, int status, string contentType, byte[] body,
+        IReadOnlyDictionary<string, string>? extraHeaders = null)
     {
-        var header = $"HTTP/1.1 {status} {(status == 200 ? "OK" : "Error")}\r\n" +
-                     $"Content-Type: {contentType}\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n";
-        var headBytes = Encoding.ASCII.GetBytes(header);
+        var head = new StringBuilder()
+            .Append($"HTTP/1.1 {status} {(status == 200 ? "OK" : "Error")}\r\n")
+            .Append($"Content-Type: {contentType}\r\n")
+            .Append($"Content-Length: {body.Length}\r\n");
+        if (extraHeaders is not null)
+        {
+            foreach (var kv in extraHeaders)
+                head.Append($"{kv.Key}: {kv.Value}\r\n");
+        }
+        head.Append("Connection: close\r\n\r\n");
+        var headBytes = Encoding.ASCII.GetBytes(head.ToString());
         await stream.WriteAsync(headBytes);
         if (body.Length > 0) await stream.WriteAsync(body);
         await stream.FlushAsync();
@@ -248,12 +303,18 @@ public sealed class LanSyncServer : IDisposable
         var method = requestLine[0];
         var pathAndQuery = requestLine.Length > 1 ? requestLine[1] : "/";
 
+        var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var contentLength = 0;
         foreach (var line in lines.Skip(1))
         {
-            if (line.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase))
+            var idx = line.IndexOf(':');
+            if (idx <= 0) continue;
+            var name = line[..idx].Trim();
+            var value = line[(idx + 1)..].Trim();
+            headers[name] = value;
+            if (name.Equals("Content-Length", StringComparison.OrdinalIgnoreCase))
             {
-                int.TryParse(line.Split(':')[1].Trim(), out contentLength);
+                int.TryParse(value, out contentLength);
             }
         }
 
@@ -268,7 +329,7 @@ public sealed class LanSyncServer : IDisposable
         }
 
         var path = pathAndQuery.Split('?')[0];
-        return new HttpRequest(method, path, pathAndQuery, body);
+        return new HttpRequest(method, path, pathAndQuery, body, headers);
     }
 
     private static Dictionary<string, string> ParseQuery(string pathAndQuery)
@@ -307,19 +368,10 @@ public sealed class LanSyncServer : IDisposable
         };
 
     private static string GetLocalIpv4()
-    {
-        try
-        {
-            foreach (var addr in Dns.GetHostAddresses(Dns.GetHostName()))
-            {
-                if (addr.AddressFamily == AddressFamily.InterNetwork) return addr.ToString();
-            }
-        }
-        catch { }
-        return "127.0.0.1";
-    }
+        // 多网卡时 Dns 常回 VPN/虚拟网的 172.x 等错误网段；用与客户端一致的"优先私有网段"解析
+        => LanSyncProtocol.ResolveLocalIPv4() ?? "127.0.0.1";
 
-    private sealed record HttpRequest(string Method, string Path, string PathAndQuery, byte[] Body);
+    private sealed record HttpRequest(string Method, string Path, string PathAndQuery, byte[] Body, IReadOnlyDictionary<string, string> Headers);
 
     public void Dispose() => Stop();
 }
