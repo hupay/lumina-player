@@ -142,10 +142,9 @@ public sealed partial class StatsViewModel : ObservableObject
         }
 
         var (songs, playMs) = _services.StatsQuery.DayPlaySummary(day);
-        var launches = _services.StatsQuery.LaunchCountOnDay(day);
-        var (started, closed) = _services.StatsQuery.DayEvents(day);
-        DaySummary = $"共 {songs} 首 · {FormatDuration(playMs)} · 启动 {launches} 次" +
-                     (closed ? " · 关闭 1 次" : "");
+        DaySummary = songs > 0
+            ? $"共 {songs} 首 · 播放 {FormatDuration(playMs)}"
+            : "这一天没有播放记录";
         IsDayCardOpen = true;
     }
 
@@ -204,6 +203,8 @@ public sealed partial class StatsViewModel : ObservableObject
     private static string FormatDuration(long ms)
     {
         var span = TimeSpan.FromMilliseconds(ms);
-        return span.TotalHours >= 1 ? $"{span.TotalHours:F0} 小时 {span.Minutes} 分" : $"{span.TotalMinutes:F0} 分钟";
+        if (span.TotalHours >= 1) return $"{span.TotalHours:F0} 小时 {span.Minutes} 分";
+        if (span.TotalMinutes >= 1) return $"{span.TotalMinutes:F0} 分钟";
+        return $"{Math.Max(0, span.TotalSeconds):F0} 秒"; // 不足 1 分钟显示秒，避免短播放变"0分钟"
     }
 }

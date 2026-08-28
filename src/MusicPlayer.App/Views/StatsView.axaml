@@ -123,8 +123,6 @@
                        ToolTip.Tip="从安装之日起，按月翻看" />
             <Button Grid.Column="2" Content="›" FontSize="16" Padding="12,4" Command="{Binding NextMonthCommand}" />
           </Grid>
-          <TextBlock Text="● 绿点=当天启动过，○ 黑点=当天关闭过。点击某天看概括。"
-                     FontSize="11" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
           <UniformGrid Rows="1" Columns="7" Margin="0,2,0,0">
             <TextBlock Text="一" FontSize="11" Foreground="{DynamicResource MutedDimBrush}" HorizontalAlignment="Center" />
             <TextBlock Text="二" FontSize="11" Foreground="{DynamicResource MutedDimBrush}" HorizontalAlignment="Center" />
@@ -158,11 +156,6 @@
                               Background="{DynamicResource InkSoftBrush}">
                         <Image Source="{Binding Cover}" Stretch="UniformToFill" />
                       </Border>
-                      <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center" VerticalAlignment="Bottom"
-                                  Margin="0,0,0,40">
-                        <Ellipse Width="6" Height="6" Fill="{DynamicResource SuccessBrush}" IsVisible="{Binding Started}" />
-                        <Ellipse Width="6" Height="6" Fill="{DynamicResource HairlineLightBrush}" IsVisible="{Binding Closed}" />
-                      </StackPanel>
                     </Grid>
                   </Border>
                 </Button>
