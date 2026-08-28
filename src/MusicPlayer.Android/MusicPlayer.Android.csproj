@@ -19,9 +19,10 @@
     <AndroidPackageFormat>apk</AndroidPackageFormat>
     <AndroidEnableProfiledAot>false</AndroidEnableProfiledAot>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
-    <!-- 固化构建工具链：全局 JAVA_HOME 仍是 JDK8，这里显式指定 JDK17 + Android SDK（见 memory/android-build-env） -->
-    <AndroidSdkDirectory>C:\Android\Sdk</AndroidSdkDirectory>
-    <JavaSdkDirectory>C:\Android\jdk17\jdk-17.0.20.1+1</JavaSdkDirectory>
+    <!-- 固化构建工具链：全局 JAVA_HOME 仍是 JDK8，这里显式指定 JDK17 + Android SDK（见 memory/android-build-env）。
+         用 Exists 条件：本地路径存在才设置；GitHub Actions（Linux）路径不存在时走 $ANDROID_HOME/$JAVA_HOME，不覆盖 CI -->
+    <AndroidSdkDirectory Condition="Exists('C:\Android\Sdk')">C:\Android\Sdk</AndroidSdkDirectory>
+    <JavaSdkDirectory Condition="Exists('C:\Android\jdk17\jdk-17.0.20.1+1')">C:\Android\jdk17\jdk-17.0.20.1+1</JavaSdkDirectory>
   </PropertyGroup>
 
   <ItemGroup>

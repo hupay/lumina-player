@@ -38,6 +38,11 @@ dotnet run --project src/MusicPlayer.Desktop -c Debug -- --smoke   # 真实音�
 # AOT 发布（需 vswhere 目录在 PATH）：
 export PATH="$PATH:/c/Program Files (x86)/Microsoft Visual Studio/Installer"
 dotnet publish src/MusicPlayer.Desktop -c Release -r win-x64 --self-contained true
+# Android APK（SDK/JDK 见 csproj 条件属性；手机装单 ABI 版即可）：
+dotnet publish src/MusicPlayer.Android -c Release -f net10.0-android                        # 双 ABI 胖包 ~55MB（arm64+x86_64）
+dotnet publish src/MusicPlayer.Android -c Release -f net10.0-android -r android-arm64       # 单 ABI ~30MB（仅 arm64，推荐装机）
+# 产物：src/MusicPlayer.Android/bin/Release/net10.0-android/[android-arm64/]com.musicplayer.app-Signed.apk
+# GitHub Actions 一键打包（手动触发或打 v* 标签）：.github/workflows/packaging.yml
 ```
 
 ## 代码自检清单（本项目特有）
