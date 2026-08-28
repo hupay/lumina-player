@@ -44,6 +44,9 @@
               <ContextMenu>
                 <MenuItem Header="更换封面" Command="{Binding ChangeCoverCommand}" CommandParameter="{Binding SelectedSong}" />
                 <MenuItem Header="从媒体库移除" Command="{Binding DeleteSongCommand}" CommandParameter="{Binding SelectedSong}" />
+                <Separator />
+                <MenuItem Header="全选" Command="{Binding SelectAllSongsCommand}" />
+                <MenuItem Header="清除选择" Command="{Binding ClearSelectionCommand}" />
               </ContextMenu>
             </ListBox.ContextMenu>
             <ListBox.ItemTemplate>

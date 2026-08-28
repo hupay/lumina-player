@@ -183,6 +183,18 @@ public sealed partial class LibraryViewModel : ObservableObject
     public bool HasSelection => SelectedSongs.Count > 0;
     public bool HasPlaylists => Playlists.Count > 0;
 
+    [RelayCommand]
+    private void SelectAllSongs()
+    {
+        foreach (var s in Songs) s.IsSelected = true;
+    }
+
+    [RelayCommand]
+    private void ClearSelection()
+    {
+        foreach (var s in Songs) s.IsSelected = false;
+    }
+
     public string SearchText
     {
         get => _search;
