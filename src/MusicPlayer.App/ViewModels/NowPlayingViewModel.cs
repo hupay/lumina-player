@@ -28,6 +28,12 @@ public sealed partial class NowPlayingViewModel : ObservableObject
         _player.PositionChanged += (_, e) => Dispatcher.UIThread.Post(() => UpdateLyricIndex(e.Position));
         _player.SpectrumUpdated += (_, e) => Dispatcher.UIThread.Post(() => Magnitudes = e.Magnitudes);
         _services.Covers.CoverSaved += OnCoverSaved;
+
+        // Android Activity 重建时播放器是进程级单例（可能仍在播），立即加载当前曲目封面/歌词
+        if (_player.CurrentSong is not null)
+        {
+            OnCurrentSongChanged();
+        }
     }
 
     public string? Title => _player.CurrentSong?.DisplayTitle;

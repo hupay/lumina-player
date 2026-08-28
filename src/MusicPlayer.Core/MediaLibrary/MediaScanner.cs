@@ -36,9 +36,12 @@ public sealed class MediaScanner(SongRepo songs, DirectoryRepo directories, ITag
         foreach (var file in EnumerateAudioFiles(folderPath))
         {
             seen.Add(file.Path);
+            // 文件未变且已有非空标题才跳过；空标题的歌（如无标签的微信语音）每次重读，
+            // 以便用文件名回退填充标题，修复 content:// URI 被截成乱码的显示问题。
             if (existing.TryGetValue(file.Path, out var prev)
                 && prev.SizeBytes == file.Length
-                && prev.FileModifiedAt == file.ModifiedUtc)
+                && prev.FileModifiedAt == file.ModifiedUtc
+                && !string.IsNullOrWhiteSpace(prev.Title))
             {
                 skipped++;
                 continue;
@@ -74,7 +77,9 @@ public sealed class MediaScanner(SongRepo songs, DirectoryRepo directories, ITag
         => new()
         {
             FilePath = file.Path,
-            Title = tag.Title,
+            // 无标题标签时用文件名回退作为标题（Android 的 FilePath 是 content:// URI，
+            // Path.GetFileNameWithoutExtension 会把 URI 截成乱码，故不用它）
+            Title = string.IsNullOrWhiteSpace(tag.Title) ? Path.GetFileNameWithoutExtension(file.Name) : tag.Title,
             Artist = tag.Artist,
             Album = tag.Album,
             AlbumArtist = tag.AlbumArtist,

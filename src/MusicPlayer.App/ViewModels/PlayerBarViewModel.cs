@@ -34,6 +34,12 @@ public sealed partial class PlayerBarViewModel : ObservableObject
         _player.CurrentSongChanged += (_, _) => Dispatcher.UIThread.Post(OnCurrentSongChanged);
         _player.StateChanged += (_, _) => Dispatcher.UIThread.Post(() => OnPropertyChanged(nameof(IsPlaying)));
         _player.PositionChanged += (_, e) => Dispatcher.UIThread.Post(() => OnPositionChanged(e.Position));
+
+        // Android Activity 重建时播放器是进程级单例（可能仍在播），立即反映当前曲目而非空白
+        if (_player.CurrentSong is not null)
+        {
+            OnCurrentSongChanged();
+        }
     }
 
     public string? Title => _player.CurrentSong?.DisplayTitle;

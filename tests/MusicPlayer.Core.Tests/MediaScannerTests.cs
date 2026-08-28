@@ -1,6 +1,7 @@
 using MusicPlayer.Core.Data;
 using MusicPlayer.Core.IO;
 using MusicPlayer.Core.MediaLibrary;
+using MusicPlayer.Core.Models;
 
 namespace MusicPlayer.Core.Tests;
 
@@ -82,5 +83,50 @@ public class MediaScannerTests
         scanner.ScanFolder(dir.Path, removeMissing: true);
 
         Assert.Empty(new SongRepo(temp.Db).All());
+    }
+
+    [Fact]
+    public void Scan_uses_filename_as_title_when_tag_title_missing()
+    {
+        using var temp = new TempDb();
+        using var dir = new TempDir();
+        File.WriteAllText(Path.Combine(dir.Path, "a.mp3"), "x");
+
+        var scanner = new MediaScanner(new SongRepo(temp.Db), new DirectoryRepo(temp.Db),
+            new FakeTagReader { Result = new() { Title = "", DurationMs = 1000 } }, new SystemFileSystem());
+        scanner.ScanFolder(dir.Path);
+
+        var all = new SongRepo(temp.Db).All();
+        Assert.Single(all);
+        Assert.Equal("a", all[0].Title);
+    }
+
+    [Fact]
+    public void Rescan_fixes_legacy_empty_title_even_if_unchanged()
+    {
+        using var temp = new TempDb();
+        using var dir = new TempDir();
+        var file = Path.Combine(dir.Path, "a.mp3");
+        File.WriteAllText(file, "x");
+        var repo = new SongRepo(temp.Db);
+        // 模拟旧版本遗留的空标题行（文件未变，但因标题为空应被重读修复）
+        repo.Upsert(new Song
+        {
+            FilePath = file,
+            Title = "",
+            SizeBytes = new FileInfo(file).Length,
+            FileModifiedAt = File.GetLastWriteTimeUtc(file),
+            AudioKey = "LEGACY",
+            Format = "mp3"
+        });
+
+        var scanner = new MediaScanner(repo, new DirectoryRepo(temp.Db),
+            new FakeTagReader { Result = new() { Title = "", DurationMs = 1000 } }, new SystemFileSystem());
+        var second = scanner.ScanFolder(dir.Path);
+
+        Assert.Equal(1, second.Updated);
+        var all = repo.All();
+        Assert.Single(all);
+        Assert.Equal("a", all[0].Title);
     }
 }

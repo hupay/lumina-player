@@ -219,6 +219,13 @@ public sealed partial class MainViewModel : ObservableObject
         // 恢复循环模式（在 UI 绑定前完成，播放条直接读取）
         Player.Queue.RepeatMode = saved.RepeatMode;
 
+        // Android 上播放器是进程级单例：Activity 重建时若仍在播/暂停，不得重建队列/重载
+        // （AndroidAudioPlayer.LoadAsync 会无条件 StopInternal()，打断前台服务正在播的音频）。
+        if (Player.State != PlayerState.Stopped)
+        {
+            return;
+        }
+
         if (saved.LastSongId <= 0)
         {
             return;
