@@ -161,7 +161,7 @@ public sealed class LanSyncServer : IDisposable
             }
 
             var path = req.Path.Trim('/');
-            if (path.StartsWith("file/"))
+            if (path == "file") // 请求形如 /file?action=download&a=..，req.Path="/file"；此前 StartsWith("file/") 恒 false 导致下载全 404
             {
                 await HandleFile(stream, req);
                 return;
