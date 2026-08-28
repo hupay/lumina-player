@@ -8,7 +8,7 @@
 	<uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 	<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 	<uses-permission android:name="android.permission.WAKE_LOCK" />
-	<application android:label="MusicPlayer" android:icon="@drawable/icon">
+	<application android:label="MusicPlayer" android:icon="@drawable/icon" android:usesCleartextTraffic="true">
 		<!-- 版权信息（MIT License © 2026 流沙 / 公众号编程之悟 / 346945297@qq.com） -->
 		<meta-data android:name="copyright" android:value="© 2026 流沙（公众号：编程之悟）" />
 		<meta-data android:name="license" android:value="MIT" />

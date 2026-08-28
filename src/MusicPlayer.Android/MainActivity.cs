@@ -26,6 +26,8 @@ public class MainActivity : AvaloniaMainActivity
     {
         base.OnCreate(savedInstanceState);
         Current = this;
+        // 前台 Activity 创建时启动常驻媒体服务：此时应用已在前台，Android 12+ 允许启动前台服务（见 Composition.cs）。
+        MediaSessionBridge.Attach(this);
         RequestNotificationPermission();
     }
 

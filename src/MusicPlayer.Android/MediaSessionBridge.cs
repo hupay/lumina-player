@@ -9,8 +9,15 @@ namespace MusicPlayer.Android;
 /// </summary>
 public static class MediaSessionBridge
 {
+    private static bool _attached; // 进程级守卫：MainActivity 因配置变化重建时避免重复启动/重复建会话
+
     public static void Attach(Context context)
     {
+        if (_attached)
+        {
+            return;
+        }
+        _attached = true;
         var intent = new Intent(context, typeof(MediaSessionService)).SetAction(MediaSessionService.ActionSync);
         if (OperatingSystem.IsAndroidVersionAtLeast(26))
         {

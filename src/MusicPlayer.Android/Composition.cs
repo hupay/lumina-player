@@ -62,7 +62,8 @@ public static class AndroidComposition
 
         AppType.Services = new AppServices(appData, db, songs, playlists, covers, directories, lyrics, settings, scanner, enrichment, controller, watcher, artistImages, stats, statsQuery, backup, lanSync, new SyncLogRepo(db));
         AppType.IsMobile = true; // 视图按移动端紧凑布局渲染
-        MediaSessionBridge.Attach(context); // 常驻前台媒体服务（通知栏常驻 + 后台保活）；须在 Services 注入后启动
+        // 常驻前台媒体服务改由 MainActivity.OnCreate 启动：Android 12+ 禁止 Application.onCreate（后台态）调 StartForegroundService，
+        // 否则抛 ForegroundServiceStartNotAllowedException；前台 Activity 创建时才允许。
         AppType.PickFolder = SafPicker.PickFolderAsync;
         AppType.PickImage = SafPicker.PickImageAsync;
         AppType.ExitRequested = () => MainActivity.Current?.Finish();
