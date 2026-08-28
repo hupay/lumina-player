@@ -2,6 +2,7 @@ using System.Globalization;
 using Android.Content;
 using Android.Net;
 using MusicPlayer.Core.Data;
+using MusicPlayer.Core.Models;
 using MusicPlayer.Core.Online;
 
 namespace MusicPlayer.Android.Services;
@@ -84,16 +85,16 @@ public sealed class AndroidLanSync : ILanSync
         _settings.Set("lan_sync_enabled", "0");
     }
 
-    /// <summary>优先复用记忆的连接：key 未过期则带 key 探测 /hello；无记忆/失效/不可达返回 null。</summary>
+    /// <summary>优先复用记忆的连接：key 未过期带 key、过期或失效则退化为无 key（服务端放行无 key），尽力直连。</summary>
     private async Task<string?> TryRememberedAsync()
     {
         var baseUrl = _settings.Get("lan_remembered");
         if (string.IsNullOrEmpty(baseUrl)) return null;
         var key = _settings.Get("lan_remembered_key") ?? "";
         var exp = long.TryParse(_settings.Get("lan_remembered_exp"), out var e) ? e : 0;
-        if (exp > 0 && exp <= DateTimeOffset.UtcNow.ToUnixTimeSeconds()) return null; // key 已过期 → 放弃记忆
-        _client.SetAccessKey(key, exp); // 空 key → 不附加参数（服务端放行无 key 请求）
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        // key 不在有效期内 → 清掉，改用无 key（服务端对无 key 一律放行，广播/扫描连接即如此）
+        _client.SetAccessKey(exp > DateTimeOffset.UtcNow.ToUnixTimeSeconds() ? key : "", exp);
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         var (peer, _) = await _client.ProbePeerAsync(baseUrl, cts.Token);
         if (peer is null)
         {
@@ -237,7 +238,7 @@ public sealed class AndroidLanSync : ILanSync
         return true;
     }
 
-    /// <summary>完整双向同步：merge → 下载 PC 有、本地无的（HaveHere）；上传 PC 缺、本地有的（MissingHere）；再合并双向歌单。</summary>
+    /// <summary>完整双向同步：merge → 下载 PC 有、本地无的（HaveHere，登记进媒体库）；上传 PC 缺、本地有的（MissingHere）；再合并双向歌单。</summary>
     private async Task<bool> SyncOnce(string baseUrl)
     {
         try
@@ -245,10 +246,16 @@ public sealed class AndroidLanSync : ILanSync
             var mine = BuildLocalManifest();
             var merge = await _client.MergeAsync(baseUrl, mine);
 
+            // 拉 PC 清单（歌曲元数据 + 歌单），供下载入库与歌单合并
+            var pc = await _client.GetManifestAsync(baseUrl);
+            var metaByKey = pc is null
+                ? new Dictionary<string, LanSongDto>()
+                : pc.Songs.Where(s => s.AudioKey.Length > 0).ToDictionary(s => s.AudioKey, s => s, StringComparer.Ordinal);
+
             // 本地已有 audio_key（下载去重）
             var localKeys = _songs.All().Where(s => s.AudioKey.Length > 0).Select(s => s.AudioKey).ToHashSet();
 
-            // 1) PC 有、本地没有（HaveHere）：下载音频存到公共 Download/MusicPlayer（用户可见，MediaStore 写入）
+            // 1) PC 有、本地没有（HaveHere）：下载音频存到公共 Download/MusicPlayer（用户可见），并登记进媒体库
             foreach (var key in merge.HaveHere)
             {
                 if (localKeys.Contains(key)) continue; // 已在本地，跳过
@@ -257,7 +264,12 @@ public sealed class AndroidLanSync : ILanSync
                     var bytes = await _client.DownloadBytesAsync(baseUrl, key);
                     if (bytes.Length > 0)
                     {
-                        SaveToPublicDownload(key + ".audio", bytes);
+                        var uri = SaveToPublicDownload(key + ".audio", bytes);
+                        if (uri is not null)
+                        {
+                            metaByKey.TryGetValue(key, out var meta);
+                            UpsertDownloadedSong(key, uri, meta);
+                        }
                     }
                 }
                 catch { /* 单曲失败跳过 */ }
@@ -279,8 +291,7 @@ public sealed class AndroidLanSync : ILanSync
                 }
             }
 
-            // 3) 双向歌单：拉 PC 最新清单（含歌单），按名称合并到本地
-            var pc = await _client.GetManifestAsync(baseUrl);
+            // 3) 双向歌单：把 PC 歌单按名称合并到本地
             if (pc is not null)
             {
                 PlaylistSync.Apply(pc, _playlists, _songs);
@@ -330,8 +341,8 @@ public sealed class AndroidLanSync : ILanSync
         return string.IsNullOrWhiteSpace(name) ? "Android 手机" : name;
     }
 
-    /// <summary>用 MediaStore.Downloads 把音频写入公共目录 Download/MusicPlayer（Android 10+ 无需存储权限，用户可见）。</summary>
-    private void SaveToPublicDownload(string fileName, byte[] bytes)
+    /// <summary>用 MediaStore.Downloads 把音频写入公共目录 Download/MusicPlayer（Android 10+ 无需存储权限，用户可见）。返回 content:// URI（失败 null）。</summary>
+    private string? SaveToPublicDownload(string fileName, byte[] bytes)
     {
         var resolver = _context.ContentResolver!;
         var values = new global::Android.Content.ContentValues();
@@ -340,16 +351,35 @@ public sealed class AndroidLanSync : ILanSync
         values.Put(global::Android.Provider.MediaStore.IMediaColumns.RelativePath, global::Android.OS.Environment.DirectoryDownloads + "/MusicPlayer");
 
         var itemUri = resolver.Insert(global::Android.Provider.MediaStore.Downloads.ExternalContentUri, values);
-        if (itemUri is null) return;
+        if (itemUri is null) return null;
         try
         {
             using var os = resolver.OpenOutputStream(itemUri)!;
             os.Write(bytes, 0, bytes.Length);
+            return itemUri.ToString();
         }
         catch
         {
             resolver.Delete(itemUri, null, null); // 失败回滚
+            return null;
         }
+    }
+
+    /// <summary>把下载的歌登记进媒体库（Title/Artist 用 PC 清单元数据，缺失用 audioKey 兜底），使同步后即出现在「媒体库」。</summary>
+    private void UpsertDownloadedSong(string key, string contentUri, LanSongDto? meta)
+    {
+        if (_songs.GetByAudioKey(key) is not null) return; // 已登记
+        _songs.Upsert(new Song
+        {
+            FilePath = contentUri,
+            AudioKey = key,
+            Title = string.IsNullOrWhiteSpace(meta?.Title) ? key : meta!.Title, // 无标题显示 key，避免 content:// URI 被截成乱码
+            Artist = meta?.Artist ?? "",
+            Album = meta?.Album ?? "",
+            Format = "audio", // .audio 无真实扩展名；播放/标签读取都走 content://，不依赖扩展名
+            SizeBytes = meta?.SizeBytes,
+            AddedAt = DateTime.UtcNow
+        });
     }
 
     private byte[] ReadContentBytes(string contentUri)
