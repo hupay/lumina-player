@@ -8,16 +8,11 @@
     <Setter Property="Background" Value="Transparent" />
   </Style>
 
-  <!-- Slider 滑块染成轻奢金（覆盖 Fluent 默认 accent 蓝点） -->
-  <Style Selector="Slider /template/ Ellipse">
-    <Setter Property="Fill" Value="{DynamicResource ChampagneBrush}" />
-  </Style>
-  <Style Selector="Slider /template/ Ellipse /template/ Border">
+  <!-- 滑块握把：直接对 Thumb 元素设 Background/Foreground（Fluent 握把椭圆绑定这两者），
+       覆盖默认蓝，且不重写模板、保留拖拽 -->
+  <Style Selector="Slider Thumb">
     <Setter Property="Background" Value="{DynamicResource ChampagneBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource ChampagneBrush}" />
-  </Style>
-  <Style Selector="Slider /template/ Thumb">
-    <Setter Property="Background" Value="{DynamicResource ChampagneBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource ChampagneBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource ChampagneBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChampagneDimBrush}" />
   </Style>
 </Styles>

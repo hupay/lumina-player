@@ -30,6 +30,15 @@
       <SolidColorBrush x:Key="SliderTrackFillPressed" Color="#3A3A42" />
       <SolidColorBrush x:Key="SliderThumbFill" Color="#C9A96A" />
       <SolidColorBrush x:Key="SliderThumbFillPointerOver" Color="#DCC391" />
+      <!-- Fluent 滑块握把实际用 SliderThumbBackground 系列（StaticResource），覆盖默认蓝 -->
+      <SolidColorBrush x:Key="SliderThumbBackground" Color="#C9A96A" />
+      <SolidColorBrush x:Key="SliderThumbBackgroundPointerOver" Color="#DCC391" />
+      <SolidColorBrush x:Key="SliderThumbBackgroundPressed" Color="#B08D57" />
+      <SolidColorBrush x:Key="SliderThumbBorderBrush" Color="#C9A96A" />
+      <!-- WinUI/Fluent 高亮 accent 用到的滑杆握把/开关等主题色，覆盖默认蓝 -->
+      <SolidColorBrush x:Key="SystemControlHighlightAccentBrush" Color="#C9A96A" />
+      <SolidColorBrush x:Key="SystemControlHighlightAccentBrushPointerOver" Color="#DCC391" />
+      <SolidColorBrush x:Key="SystemControlHighlightAccentBrushPressed" Color="#B08D57" />
     </ResourceDictionary>
   </Application.Resources>
 

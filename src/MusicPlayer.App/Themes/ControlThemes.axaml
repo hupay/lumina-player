@@ -237,4 +237,36 @@
     </Style>
   </ControlTheme>
 
+
+  <!-- 开关：ON 香槟金轨 + 深色滑块（覆盖 Fluent 默认蓝） -->
+  <ControlTheme x:Key="{x:Type ToggleSwitch}" TargetType="ToggleSwitch">
+    <Setter Property="Foreground" Value="{DynamicResource CreamBrush}" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Grid x:Name="PART_MovingKnobs" VerticalAlignment="Center">
+            <Border x:Name="Track" Width="40" Height="22" CornerRadius="11"
+                    Background="{DynamicResource SliderTrackBrush}" />
+            <Ellipse x:Name="PART_Knob" Width="18" Height="18"
+                     Fill="{DynamicResource CreamBrush}"
+                     HorizontalAlignment="Left" VerticalAlignment="Center" Margin="2,0" />
+          </Grid>
+          <ContentPresenter Content="{TemplateBinding OffContent}"
+                            IsVisible="{TemplateBinding IsChecked, Converter={StaticResource InverseBool}}"
+                            VerticalAlignment="Center" />
+          <ContentPresenter Content="{TemplateBinding OnContent}"
+                            IsVisible="{TemplateBinding IsChecked}" VerticalAlignment="Center" />
+        </StackPanel>
+      </ControlTemplate>
+    </Setter>
+    <Style Selector="^:checked /template/ Border#Track">
+      <Setter Property="Background" Value="{DynamicResource ChampagneGradientBrush}" />
+    </Style>
+    <Style Selector="^:checked /template/ Ellipse#PART_Knob">
+      <Setter Property="HorizontalAlignment" Value="Right" />
+      <Setter Property="Fill" Value="#16161A" />
+    </Style>
+  </ControlTheme>
+
 </ResourceDictionary>

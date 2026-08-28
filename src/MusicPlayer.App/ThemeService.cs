@@ -39,6 +39,14 @@ public static class ThemeService
         app.Resources["SliderTrackValueFillPressed"] = new SolidColorBrush(Lerp(accent, Colors.Black, 0.15f));
         app.Resources["SliderThumbFill"] = new SolidColorBrush(accent);
         app.Resources["SliderThumbFillPointerOver"] = new SolidColorBrush(Lerp(accent, Colors.White, 0.12f));
+        // Fluent 滑块握把实际用的 key
+        app.Resources["SliderThumbBackground"] = new SolidColorBrush(accent);
+        app.Resources["SliderThumbBackgroundPointerOver"] = new SolidColorBrush(Lerp(accent, Colors.White, 0.12f));
+        app.Resources["SliderThumbBackgroundPressed"] = new SolidColorBrush(Lerp(accent, Colors.Black, 0.15f));
+        app.Resources["SliderThumbBorderBrush"] = new SolidColorBrush(accent);
+        app.Resources["SystemControlHighlightAccentBrush"] = new SolidColorBrush(accent);
+        app.Resources["SystemControlHighlightAccentBrushPointerOver"] = new SolidColorBrush(Lerp(accent, Colors.White, 0.12f));
+        app.Resources["SystemControlHighlightAccentBrushPressed"] = new SolidColorBrush(Lerp(accent, Colors.Black, 0.15f));
 
         // 页面底色随主题色派生：暗色调里带一点主题色相（整个页面同色调）
         var inkTinted = Lerp(accent, ink, 0.88f);
