@@ -310,9 +310,12 @@ public sealed class AndroidLanSync : ILanSync
                 catch { /* 单曲失败跳过 */ }
             }
 
-            // 2) PC 缺、本地有（MissingHere）：上传音频文件（content:// 用 ContentResolver 读；普通文件用 File）
+            // 2) PC 缺、本地有（MissingHere）：上传音频文件（content:// 用 ContentResolver 读；普通文件用 File）。
+            //    按 key 去重：同 key 多行只传一次，避免 "key (1).ext" 重复行又同步回 PC（点3）
+            var uploadedSet = new HashSet<string>(StringComparer.Ordinal);
             foreach (var key in merge.MissingHere)
             {
+                if (!uploadedSet.Add(key)) continue;
                 if (_songs.GetByAudioKey(key) is not { } song) continue;
                 var raw = song.FilePath;
                 if (raw.StartsWith("content:", StringComparison.OrdinalIgnoreCase))
@@ -411,9 +414,11 @@ public sealed class AndroidLanSync : ILanSync
             // 带上设备名，供 PC 端"已连接"展示"手机名（ip）"
             DeviceName = DeviceName()
         };
+        var seenKeys = new HashSet<string>(StringComparer.Ordinal); // 同 key 只入清单一次（防 "key (1)" 重复行再上报，点3）
         foreach (var s in _songs.All())
         {
             if (string.IsNullOrEmpty(s.AudioKey)) continue;
+            if (!seenKeys.Add(s.AudioKey)) continue;
             manifest.Songs.Add(new LanSongDto
             {
                 AudioKey = s.AudioKey, Title = s.DisplayTitle, Artist = s.DisplayArtist,
@@ -473,20 +478,24 @@ public sealed class AndroidLanSync : ILanSync
         {
             var resolver = _context.ContentResolver!;
             var uri = global::Android.Provider.MediaStore.Downloads.ExternalContentUri;
-            // 列名：_id 在 BaseColumns；DisplayName 在 IMediaColumns
             var projection = new string[] { global::Android.Provider.BaseColumns.Id, global::Android.Provider.MediaStore.IMediaColumns.DisplayName };
+            // 匹配 key% 以涵盖 MediaStore 自动重命名的 "key (1).ext" 变体；不开 LIKE 用 key.%（漏掉 (n)）
             var selection = global::Android.Provider.MediaStore.IMediaColumns.RelativePath + "=? AND " + global::Android.Provider.MediaStore.IMediaColumns.DisplayName + " LIKE ?";
-            var args = new string[] { "Download/MusicPlayer/", key + ".%" };
+            var args = new string[] { "Download/MusicPlayer/", key + "%" };
             using var cursor = resolver.Query(uri, projection, selection, args, null);
             if (cursor is null) return;
             var items = new List<(long Id, string Name)>();
             while (cursor.MoveToNext())
             {
                 var name = cursor.IsNull(1) ? "" : cursor.GetString(1)!;
+                // 仅处理真正属于该 hash 的文件："key.ext" 或 "key (n).ext"（防止 key% 误配其它 hash 前缀）
+                if (name.Length < key.Length || !name.StartsWith(key, StringComparison.Ordinal)) continue;
+                var rest = name[key.Length..];
+                if (rest.Length == 0 || (rest[0] != '.' && !rest.StartsWith(" (", StringComparison.Ordinal))) continue;
                 items.Add((cursor.GetLong(0), name));
             }
             if (items.Count <= 1) return;
-            var keep = items.OrderBy(x => x.Name.Length).First();
+            var keep = items.OrderBy(x => x.Name.Length).First(); // 保留最短（即无 " (n)" 的规范名），删其余（点3）
             foreach (var it in items.Where(x => x.Id != keep.Id))
             {
                 try { resolver.Delete(global::Android.Content.ContentUris.WithAppendedId(uri, it.Id), null, null); } catch { }
