@@ -75,6 +75,8 @@ public sealed class MediaScanner(SongRepo songs, DirectoryRepo directories, ITag
         }
 
         directories.Upsert(folderPath, DateTime.UtcNow);
+        // 扫描迁移后按内容 key 去重：清除旧库/跨端不一致导致同一首歌的多份记录（保留一份并转移引用）
+        try { songs.DedupeByContentKey(); } catch { }
         return new ScanResult(added, updated, skipped, failed);
     }
 

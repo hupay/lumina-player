@@ -93,8 +93,8 @@ public class MediaScannerTests
         using var other = new TempDir();
         var inFolder = Path.Combine(dir.Path, "a.mp3");
         var outside = Path.Combine(other.Path, "b.mp3");
-        File.WriteAllText(inFolder, "x");
-        File.WriteAllText(outside, "x");
+        File.WriteAllText(inFolder, "content-a");   // 内容不同 → 内容 key 不同，不应被去重误删
+        File.WriteAllText(outside, "content-b");
         var repo = new SongRepo(temp.Db);
         var scanner = new MediaScanner(repo, new DirectoryRepo(temp.Db), new FakeTagReader(), new SystemFileSystem());
 

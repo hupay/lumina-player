@@ -194,6 +194,61 @@ public sealed class SongRepo(Database db)
         tx.Commit();
     }
 
+    /// <summary>
+    /// 按内容 key（"c:" 前缀）去重：同一首歌多份记录（旧库遗留/跨端不一致导致）只保留一份，
+    /// 把重复项的歌单条目/播放历史/歌词转移到保留项，再删除。返回删除的重复数。
+    /// 保留项：优先"非 sync 目录且文件存在"，其次路径更短的，最后任意。
+    /// </summary>
+    public int DedupeByContentKey()
+    {
+        var groups = All()
+            .Where(s => s.AudioKey.Length > 0 && s.AudioKey.StartsWith("c:", StringComparison.Ordinal))
+            .GroupBy(s => s.AudioKey, StringComparer.Ordinal)
+            .Where(g => g.Count() > 1)
+            .ToList();
+        int removed = 0;
+        using var conn = db.Open();
+        using var tx = conn.BeginTransaction();
+        foreach (var g in groups)
+        {
+            var ordered = g.OrderBy(s => KeepRank(s)).ThenBy(s => s.FilePath.Length).ThenBy(s => s.Id).ToList();
+            var keep = ordered[0];
+            foreach (var dup in ordered.Skip(1))
+            {
+                MoveRefs(conn, dup.Id, keep.Id);
+                using var del = conn.CreateCommand();
+                del.CommandText = "DELETE FROM songs WHERE id=$id";
+                del.Parameters.AddWithValue("$id", dup.Id);
+                del.ExecuteNonQuery();
+                removed++;
+            }
+        }
+        tx.Commit();
+        return removed;
+    }
+
+    /// <summary>保留优先级：真实库文件(非 sync 目录)>其它；0=优先保留。</summary>
+    private static int KeepRank(Song s)
+        => IsSyncPath(s.FilePath) ? 1 : 0;
+
+    private static bool IsSyncPath(string path)
+        => path.Contains($"{System.IO.Path.DirectorySeparatorChar}sync{System.IO.Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+           || path.Contains("/sync/", StringComparison.Ordinal)
+           || path.EndsWith($"{System.IO.Path.DirectorySeparatorChar}sync", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>把某歌单条目/播放历史/歌词转移到另一首歌（去重时保留引用）。</summary>
+    private static void MoveRefs(SqliteConnection conn, long fromId, long toId)
+    {
+        foreach (var table in new[] { "playlist_items", "play_history", "lyrics" })
+        {
+            using var up = conn.CreateCommand();
+            up.CommandText = $"UPDATE {table} SET song_id=$to WHERE song_id=$from";
+            up.Parameters.AddWithValue("$to", toId);
+            up.Parameters.AddWithValue("$from", fromId);
+            up.ExecuteNonQuery();
+        }
+    }
+
     private static List<T> Query<T>(SqliteConnection conn, string sql, Action<SqliteCommand> addParams, Func<SqliteDataReader, T> map)
     {
         using var cmd = conn.CreateCommand();
