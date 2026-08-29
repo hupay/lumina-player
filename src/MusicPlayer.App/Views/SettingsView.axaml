@@ -182,6 +182,8 @@
               </StackPanel>
               <TextBlock Text="首次开启会弹系统授权（UAC），同意后手机即可连接；拒绝后可再次开启。"
                          FontSize="11" Foreground="{DynamicResource MutedDimBrush}" TextWrapping="Wrap" />
+              <Button Content="清理重复文件" Padding="12,5" HorizontalAlignment="Left"
+                      Command="{Binding ScanDuplicatesCommand}" />
               <!-- 连接地址：复制到手机粘贴连接（带校验 key，30 分钟有效） -->
               <StackPanel Spacing="6">
                 <TextBlock Text="连接地址（复制到手机粘贴）" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" />
@@ -397,6 +399,8 @@
               <Button Content="移除记忆" Padding="10,5" IsVisible="{Binding CanForgetLanMemory}"
                       Command="{Binding ForgetLanMemoryCommand}" />
             </WrapPanel>
+            <Button Content="清理重复文件" Padding="12,5" HorizontalAlignment="Left"
+                    Command="{Binding ScanDuplicatesCommand}" />
             <TextBlock Text="请先确保电脑端已开启局域网同步；手机无需额外授权。"
                        FontSize="11" Foreground="{DynamicResource MutedDimBrush}" TextWrapping="Wrap" />
             <StackPanel Spacing="8">
@@ -463,5 +467,26 @@
       </StackPanel>
     </Grid>
     </ScrollViewer>
+
+    <!-- 清理重复文件 确认弹窗（桌面/手机共用；扫描→确认→删除，点3） -->
+    <Grid IsVisible="{Binding IsConfirmDuplicate}" Background="#88000000">
+      <Border Width="340"
+              VerticalAlignment="{Binding ., Converter={StaticResource PlatformModalAlignment}}"
+              Margin="{Binding ., Converter={StaticResource ModalMargin}}"
+              HorizontalAlignment="Center"
+              Background="{DynamicResource InkRaisedBrush}" BorderBrush="{DynamicResource HairlineLightBrush}" BorderThickness="1" CornerRadius="16"
+              Padding="20" BoxShadow="0 12 40 0 #88000000">
+        <StackPanel Spacing="14">
+          <TextBlock Text="清理重复文件" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource CreamBrush}" />
+          <TextBlock Text="{Binding DuplicateCount, StringFormat='发现 {0} 个重复文件（同一内容多份），将保留规范名并删除其余。确认删除？'}"
+                     FontSize="13" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+          <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+            <Button Content="取消" Padding="14,6" Command="{Binding CancelDeleteDuplicatesCommand}" />
+            <Button Theme="{StaticResource ChampagneButton}" Content="确认删除" Padding="18,6"
+                    Command="{Binding ConfirmDeleteDuplicatesCommand}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Grid>
   </Grid>
 </UserControl>

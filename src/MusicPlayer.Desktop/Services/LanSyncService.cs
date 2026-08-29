@@ -14,6 +14,7 @@ public sealed class LanSyncService : ILanSync
     public const int Port = LanSyncProtocol.WebPort;
 
     private readonly LanSyncServer _server;
+    private readonly string _dataDir;
 
     /// <summary>Windows 为服务端，无"一次同步"结果事件；空实现以符合 ILanSync（在 UI 程序集订阅，此处从不触发）。</summary>
 #pragma warning disable CS0067 // 事件从不触发，符合接口声明的空实现
@@ -35,6 +36,41 @@ public sealed class LanSyncService : ILanSync
     /// <summary>Windows 服务端无客户端记忆可清除。</summary>
     public void ForgetMemory() { }
 
+    /// <summary>扫描 {dataDir}/sync 里内容相同的重复文件，返回待删文件名（每组保留最短名）。</summary>
+    public IReadOnlyList<string> ScanSyncDuplicates()
+    {
+        try
+        {
+            var dir = Path.Combine(_dataDir, "sync");
+            if (!Directory.Exists(dir)) return [];
+            var items = Directory.EnumerateFiles(dir)
+                .Select(f => (Name: Path.GetFileName(f), Sha: Sha256Hex(File.ReadAllBytes(f))))
+                .ToList();
+            return MusicPlayer.Core.MediaLibrary.DuplicateCleaner.FindLongestDuplicates(items);
+        }
+        catch { return []; }
+    }
+
+    /// <summary>按文件名删除 {dataDir}/sync 里的重复文件。</summary>
+    public bool DeleteSyncDuplicates(IReadOnlyList<string> names)
+    {
+        try
+        {
+            var dir = Path.Combine(_dataDir, "sync");
+            var n = 0;
+            foreach (var name in names)
+            {
+                var f = Path.Combine(dir, name);
+                if (File.Exists(f)) { File.Delete(f); n++; }
+            }
+            return n > 0;
+        }
+        catch { return false; }
+    }
+
+    private static string Sha256Hex(byte[] bytes)
+        => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
+
     /// <summary>服务端当前/最近同步过的手机描述，供设置页"已连接"展示（"手机名（ip）"，空表示暂无）。</summary>
     public string PeerSummary
     {
@@ -53,6 +89,7 @@ public sealed class LanSyncService : ILanSync
     public LanSyncService(SongRepo songs, PlaylistRepo playlists, CoverRepo covers, Database db, string dataDir)
     {
         _server = new LanSyncServer(songs, playlists, covers, db, dataDir);
+        _dataDir = dataDir;
     }
 
     /// <summary>应用启动时调用：若规则已放行（上次用户已授权）则自动恢复 Web API 服务端。</summary>

@@ -514,6 +514,48 @@ public sealed partial class SettingsViewModel : ObservableObject
         LanMessage = "已移除记忆的连接";
     }
 
+    // ============ 清理同步下载目录重复文件（手动：扫描→确认→删除，不自动删，点3） ============
+    [ObservableProperty] private bool _isConfirmDuplicate;
+    [ObservableProperty] private IReadOnlyList<string>? _duplicateNames;
+
+    public int DuplicateCount => DuplicateNames?.Count ?? 0;
+
+    [RelayCommand]
+    private async Task ScanDuplicatesAsync()
+    {
+        LanMessage = "正在扫描重复文件…";
+        var dups = await Task.Run(() => _services.Lan.ScanSyncDuplicates());
+        DuplicateNames = dups;
+        OnPropertyChanged(nameof(DuplicateCount));
+        if (dups.Count == 0)
+        {
+            LanMessage = "未发现重复文件";
+            return;
+        }
+        IsConfirmDuplicate = true; // 弹窗：发现 N 个，需确认才删
+    }
+
+    [RelayCommand]
+    private void ConfirmDeleteDuplicates()
+    {
+        if (DuplicateNames is { Count: > 0 } names)
+        {
+            var ok = _services.Lan.DeleteSyncDuplicates(names);
+            LanMessage = ok ? $"已删除 {names.Count} 个重复文件" : "删除失败";
+        }
+        DuplicateNames = null;
+        IsConfirmDuplicate = false;
+        OnPropertyChanged(nameof(DuplicateCount));
+    }
+
+    [RelayCommand]
+    private void CancelDeleteDuplicates()
+    {
+        DuplicateNames = null;
+        IsConfirmDuplicate = false;
+        OnPropertyChanged(nameof(DuplicateCount));
+    }
+
     // ============ 数据导出 / 导入（zip，仅元数据+封面，不含歌曲文件） ============
     [RelayCommand]
     private async Task ExportBackupAsync()

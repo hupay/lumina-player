@@ -35,6 +35,12 @@ public interface ILanSync
     /// <summary>清除记忆的连接（地址/key/对端显示名）并停用（Windows 服务端空实现）。</summary>
     void ForgetMemory();
 
+    /// <summary>扫描同步下载目录的重复文件（同一内容 hash 多份），返回应删除的文件名（每组保留最短名，其余待删）。</summary>
+    IReadOnlyList<string> ScanSyncDuplicates();
+
+    /// <summary>按文件名删除同步下载目录的重复文件，返回是否成功。</summary>
+    bool DeleteSyncDuplicates(IReadOnlyList<string> names);
+
     /// <summary>关闭（删规则 / 停止广播）。</summary>
     bool TryDisable();
 }
