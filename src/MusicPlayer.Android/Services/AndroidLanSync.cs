@@ -302,7 +302,7 @@ public sealed class AndroidLanSync : ILanSync
                         if (uri is not null)
                         {
                             UpsertDownloadedSong(key, uri, meta);
-                            CleanupHashDuplicates(key); // 清同名长名残留（旧 .audio），点3
+                            CleanupHashDuplicates(key, LanSyncProtocol.Sha256Hex(bytes)); // 按内容 hash 清重复，点3
                             downloadedKeys.Add(key);
                         }
                     }
@@ -472,36 +472,51 @@ public sealed class AndroidLanSync : ILanSync
     }
 
     /// <summary>清理 Download/MusicPlayer 里同一 hash（DisplayName 前缀 = key.）的重复文件：保留名称最短的、删其余（如旧版留下的 key.audio）。</summary>
-    private void CleanupHashDuplicates(string key)
+    /// <summary>按内容 hash 清理重复：找出 Download/MusicPlayer 里 content 与刚下载一致的其它文件（含 "key (n).ext"），删除文件名最长的（保留最短规范名）。</summary>
+    private void CleanupHashDuplicates(string key, string canonicalSha)
     {
         try
         {
             var resolver = _context.ContentResolver!;
             var uri = global::Android.Provider.MediaStore.Downloads.ExternalContentUri;
             var projection = new string[] { global::Android.Provider.BaseColumns.Id, global::Android.Provider.MediaStore.IMediaColumns.DisplayName };
-            // 匹配 key% 以涵盖 MediaStore 自动重命名的 "key (1).ext" 变体；不开 LIKE 用 key.%（漏掉 (n)）
             var selection = global::Android.Provider.MediaStore.IMediaColumns.RelativePath + "=? AND " + global::Android.Provider.MediaStore.IMediaColumns.DisplayName + " LIKE ?";
-            var args = new string[] { "Download/MusicPlayer/", key + "%" };
+            var args = new string[] { "Download/MusicPlayer/", key + "%" }; // 匹配 key%（含 MediaStore 自动重命名的 "key (n).ext"）
             using var cursor = resolver.Query(uri, projection, selection, args, null);
             if (cursor is null) return;
-            var items = new List<(long Id, string Name)>();
+
+            // 收集文件名以 key 开头、且内容 hash 与规范一致的重复文件（(n) 变体与规范文件同内容）
+            var dups = new List<(long Id, string Name)>();
             while (cursor.MoveToNext())
             {
                 var name = cursor.IsNull(1) ? "" : cursor.GetString(1)!;
-                // 仅处理真正属于该 hash 的文件："key.ext" 或 "key (n).ext"（防止 key% 误配其它 hash 前缀）
                 if (name.Length < key.Length || !name.StartsWith(key, StringComparison.Ordinal)) continue;
-                var rest = name[key.Length..];
-                if (rest.Length == 0 || (rest[0] != '.' && !rest.StartsWith(" (", StringComparison.Ordinal))) continue;
-                items.Add((cursor.GetLong(0), name));
+                // 计算该文件内容 hash，与规范一致才算同名重复（防止误删不同内容文件）
+                var bytes = ReadContentFromUri(uri, cursor.GetLong(0));
+                if (bytes.Length == 0 || LanSyncProtocol.Sha256Hex(bytes) != canonicalSha) continue;
+                dups.Add((cursor.GetLong(0), name));
             }
-            if (items.Count <= 1) return;
-            var keep = items.OrderBy(x => x.Name.Length).First(); // 保留最短（即无 " (n)" 的规范名），删其余（点3）
-            foreach (var it in items.Where(x => x.Id != keep.Id))
+            if (dups.Count <= 1) return;
+            var keep = dups.OrderBy(x => x.Name.Length).First(); // 保留最短（无 " (n)" 的规范名），删文件名最长的
+            foreach (var it in dups.Where(x => x.Id != keep.Id))
             {
                 try { resolver.Delete(global::Android.Content.ContentUris.WithAppendedId(uri, it.Id), null, null); } catch { }
             }
         }
         catch { }
+    }
+
+    /// <summary>读 MediaStore URI 指定项的全部字节。</summary>
+    private byte[] ReadContentFromUri(global::Android.Net.Uri collection, long id)
+    {
+        try
+        {
+            using var input = _context.ContentResolver!.OpenInputStream(global::Android.Content.ContentUris.WithAppendedId(collection, id))!;
+            using var ms = new MemoryStream();
+            input.CopyTo(ms);
+            return ms.ToArray();
+        }
+        catch { return []; }
     }
 
     /// <summary>把下载的歌登记进媒体库（Title/Artist 用 PC 清单元数据，缺失用 audioKey 兜底），使同步后即出现在「媒体库」。</summary>
