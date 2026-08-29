@@ -148,6 +148,28 @@ public sealed partial class PlaylistEditorViewModel : ObservableObject
         }
     }
 
+    /// <summary>把当前显示列表（含搜索/筛选）全部加入歌单（点5：批量全选）。</summary>
+    [RelayCommand]
+    private void SelectAll()
+    {
+        foreach (var item in Songs)
+        {
+            if (!item.InPlaylist) item.InPlaylist = true;
+        }
+        ApplyFilter(); // 勾选后按 InPlaylist 筛选可能影响显示
+    }
+
+    /// <summary>把当前显示列表移出歌单。</summary>
+    [RelayCommand]
+    private void ClearAll()
+    {
+        foreach (var item in Songs)
+        {
+            if (item.InPlaylist) item.InPlaylist = false;
+        }
+        ApplyFilter();
+    }
+
     [RelayCommand]
     private void Rename()
     {

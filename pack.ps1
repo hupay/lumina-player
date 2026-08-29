@@ -7,15 +7,18 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $countFile = Join-Path $root 'version\buildcount.txt'
 
-# 版本计数 +1（默认）
+# 版本计数 +1（默认）；计数按年重置（当年构建次数，点4）。版本文件：buildcount.txt(计数) + buildyear.txt(上次构建年)
+$yearFile = Join-Path $root 'version\buildyear.txt'
+$year = [int](Get-Date -Format yyyy)
 $ver = ''
 if (-not $NoIncrement) {
     $count = [int]((Get-Content $countFile -Raw).Trim())
-    $count++
+    $lastYear = if (Test-Path $yearFile) { [int](Get-Content $yearFile -Raw).Trim() } else { 0 }
+    if ($lastYear -ne $year) { $count = 1 } else { $count++ }      # 跨年重置为 1（点4）
     Set-Content -Path $countFile -Value $count -NoNewline -Encoding utf8
+    Set-Content -Path $yearFile -Value $year -NoNewline -Encoding utf8
 }
 $count = [int]((Get-Content $countFile -Raw).Trim())
-$year = Get-Date -Format yyyy
 $ver = "1.$year.$count"
 Write-Host "==== 打包版本 $ver ===="
 

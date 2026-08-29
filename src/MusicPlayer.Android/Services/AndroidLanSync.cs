@@ -22,6 +22,7 @@ public sealed class AndroidLanSync : ILanSync
     private readonly SettingsRepo _settings;
     private readonly string _appData;
     private readonly LanSyncClient _client = new();
+    private int _syncing; // 0=空闲，1=同步中（防重复触发，点2：同步中不再执行）
     private readonly LyricsRepo _lyrics;
     private readonly CoverRepo _covers;
 
@@ -51,6 +52,11 @@ public sealed class AndroidLanSync : ILanSync
     /// <summary>立即再同步一次：优先复用记忆连接，其次广播发现。</summary>
     public bool TrySyncNow()
     {
+        if (!TryBeginSync())
+        {
+            SyncStateChanged?.Invoke(false, "正在同步中，请稍候…");
+            return true; // 防重复（点2）
+        }
         _ = Task.Run(async () =>
         {
             try
@@ -75,6 +81,7 @@ public sealed class AndroidLanSync : ILanSync
                 MusicPlayer.Core.Logging.Log.Error("LanSync sync-now", ex);
                 SyncStateChanged?.Invoke(false, "同步异常：" + ex.Message);
             }
+            finally { EndSync(); }
         });
         return true;
     }
@@ -125,8 +132,19 @@ public sealed class AndroidLanSync : ILanSync
     /// <summary>同步状态发生变化时通知（UI 线程刷新设置页状态）。</summary>
     public event Action<bool, string>? SyncStateChanged;
 
+    /// <summary>尝试进入同步：仅当空闲时返回 true（防止同步中重复执行，点2）。</summary>
+    private bool TryBeginSync() => Interlocked.CompareExchange(ref _syncing, 1, 0) == 0;
+
+    /// <summary>结束同步，释放占用。</summary>
+    private void EndSync() => Interlocked.Exchange(ref _syncing, 0);
+
     public bool TryEnable(bool allowScan = false)
     {
+        if (!TryBeginSync())
+        {
+            SyncStateChanged?.Invoke(false, "正在同步中，请稍候…");
+            return true; // 已触发过，勿重复执行（点2）
+        }
         // 后台异步执行（记忆→发现 + 同步），避免阻塞主线程导致 ANR；立即返回表示"已触发"
         _ = Task.Run(async () =>
         {
@@ -168,6 +186,7 @@ public sealed class AndroidLanSync : ILanSync
                 MusicPlayer.Core.Logging.Log.Error("LanSync enable", ex);
                 SyncStateChanged?.Invoke(false, "同步异常：" + ex.Message);
             }
+            finally { EndSync(); }
         });
         return true;
     }
@@ -184,6 +203,11 @@ public sealed class AndroidLanSync : ILanSync
     /// </summary>
     public bool TryConnectByAddress(string address)
     {
+        if (!TryBeginSync())
+        {
+            SyncStateChanged?.Invoke(false, "正在同步中，请稍候…");
+            return true; // 防重复（点2）
+        }
         _ = Task.Run(async () =>
         {
             try
@@ -237,6 +261,7 @@ public sealed class AndroidLanSync : ILanSync
                 MusicPlayer.Core.Logging.Log.Error("LanSync paste", ex);
                 SyncStateChanged?.Invoke(false, "粘贴连接异常：" + ex.Message);
             }
+            finally { EndSync(); }
         });
         return true;
     }
@@ -277,6 +302,7 @@ public sealed class AndroidLanSync : ILanSync
                         if (uri is not null)
                         {
                             UpsertDownloadedSong(key, uri, meta);
+                            CleanupHashDuplicates(key); // 清同名长名残留（旧 .audio），点3
                             downloadedKeys.Add(key);
                         }
                     }
@@ -438,6 +464,35 @@ public sealed class AndroidLanSync : ILanSync
             resolver.Delete(itemUri, null, null); // 失败回滚
             return null;
         }
+    }
+
+    /// <summary>清理 Download/MusicPlayer 里同一 hash（DisplayName 前缀 = key.）的重复文件：保留名称最短的、删其余（如旧版留下的 key.audio）。</summary>
+    private void CleanupHashDuplicates(string key)
+    {
+        try
+        {
+            var resolver = _context.ContentResolver!;
+            var uri = global::Android.Provider.MediaStore.Downloads.ExternalContentUri;
+            // 列名：_id 在 BaseColumns；DisplayName 在 IMediaColumns
+            var projection = new string[] { global::Android.Provider.BaseColumns.Id, global::Android.Provider.MediaStore.IMediaColumns.DisplayName };
+            var selection = global::Android.Provider.MediaStore.IMediaColumns.RelativePath + "=? AND " + global::Android.Provider.MediaStore.IMediaColumns.DisplayName + " LIKE ?";
+            var args = new string[] { "Download/MusicPlayer/", key + ".%" };
+            using var cursor = resolver.Query(uri, projection, selection, args, null);
+            if (cursor is null) return;
+            var items = new List<(long Id, string Name)>();
+            while (cursor.MoveToNext())
+            {
+                var name = cursor.IsNull(1) ? "" : cursor.GetString(1)!;
+                items.Add((cursor.GetLong(0), name));
+            }
+            if (items.Count <= 1) return;
+            var keep = items.OrderBy(x => x.Name.Length).First();
+            foreach (var it in items.Where(x => x.Id != keep.Id))
+            {
+                try { resolver.Delete(global::Android.Content.ContentUris.WithAppendedId(uri, it.Id), null, null); } catch { }
+            }
+        }
+        catch { }
     }
 
     /// <summary>把下载的歌登记进媒体库（Title/Artist 用 PC 清单元数据，缺失用 audioKey 兜底），使同步后即出现在「媒体库」。</summary>

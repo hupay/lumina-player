@@ -258,7 +258,7 @@
             </Grid>
 
             <!-- 筛选栏（紧凑靠左） -->
-            <Grid Grid.Row="1" ColumnDefinitions="220,170,150" ColumnSpacing="8" Margin="0,14,0,8">
+            <Grid Grid.Row="1" ColumnDefinitions="220,170,150,Auto,Auto" ColumnSpacing="8" Margin="0,14,0,8">
               <TextBox Grid.Column="0" PlaceholderText="搜索歌曲 / 歌手 / 专辑" Text="{Binding Editor.Search}" />
               <ComboBox Grid.Column="1" ItemsSource="{Binding Editor.Artists}"
                         SelectedItem="{Binding Editor.ArtistFilter}" PlaceholderText="全部歌手">
@@ -273,6 +273,11 @@
                 <ComboBoxItem Content="已在歌单内" />
                 <ComboBoxItem Content="歌单外" />
               </ComboBox>
+              <!-- 批量全选/清空（点5：PC 与手机都有） -->
+              <Button Grid.Column="3" Content="全选" Padding="10,5" VerticalAlignment="Center"
+                      Command="{Binding Editor.SelectAllCommand}" />
+              <Button Grid.Column="4" Content="清空" Padding="10,5" VerticalAlignment="Center"
+                      Command="{Binding Editor.ClearAllCommand}" />
             </Grid>
 
             <!-- 歌曲列表：勾选即入歌单 -->
