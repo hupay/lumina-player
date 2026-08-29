@@ -216,6 +216,7 @@
               <StackPanel Grid.Column="0" Spacing="8" VerticalAlignment="Center">
                 <TextBlock Text="关于" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource CreamBrush}" />
                 <TextBlock Text="{Binding AboutName}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource CreamBrush}" />
+                <TextBlock Text="{Binding AboutVersion}" FontSize="12" Foreground="{DynamicResource ChampagneBrush}" FontWeight="SemiBold" />
                 <TextBlock Text="{Binding AboutAuthor}" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
                 <TextBlock Text="{Binding AboutTeam}" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
                 <TextBlock Text="{Binding AboutContact}" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
@@ -445,6 +446,7 @@
           <StackPanel Spacing="10">
             <TextBlock Text="关于" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource CreamBrush}" />
             <TextBlock Text="{Binding AboutName}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource CreamBrush}" />
+            <TextBlock Text="{Binding AboutVersion}" FontSize="12" Foreground="{DynamicResource ChampagneBrush}" FontWeight="SemiBold" />
             <TextBlock Text="{Binding AboutAuthor}" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
             <TextBlock Text="{Binding AboutTeam}" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
             <TextBlock Text="{Binding AboutContact}" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
