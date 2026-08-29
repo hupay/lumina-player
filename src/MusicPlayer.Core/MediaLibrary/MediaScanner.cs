@@ -36,12 +36,13 @@ public sealed class MediaScanner(SongRepo songs, DirectoryRepo directories, ITag
         foreach (var file in EnumerateAudioFiles(folderPath))
         {
             seen.Add(file.Path);
-            // 文件未变且已有非空标题才跳过；空标题的歌（如无标签的微信语音）每次重读，
-            // 以便用文件名回退填充标题，修复 content:// URI 被截成乱码的显示问题。
+            // 文件未变、已有非空标题、且 audioKey 已是内容 hash（c: 前缀）才跳过；
+            // 否则重读并迁移为内容 hash（旧 key 是 path+size+mtime 派生，跨端不一致会导致歌曲表重复）。
             if (existing.TryGetValue(file.Path, out var prev)
                 && prev.SizeBytes == file.Length
                 && prev.FileModifiedAt == file.ModifiedUtc
-                && !string.IsNullOrWhiteSpace(prev.Title))
+                && !string.IsNullOrWhiteSpace(prev.Title)
+                && prev.AudioKey.StartsWith("c:", StringComparison.Ordinal))
             {
                 skipped++;
                 continue;
@@ -77,8 +78,12 @@ public sealed class MediaScanner(SongRepo songs, DirectoryRepo directories, ITag
         return new ScanResult(added, updated, skipped, failed);
     }
 
-    private static Song BuildSong(IFileEntry file, ReadTagResult tag)
-        => new()
+    private Song BuildSong(IFileEntry file, ReadTagResult tag)
+    {
+        // 内容 hash 作为跨端统一 audioKey（读文件字节算 SHA-256），同一首歌两端 key 一致 → 不再重复同步/入库
+        byte[] content;
+        try { content = fs.ReadAllBytes(file.Path); } catch { content = []; }
+        return new Song
         {
             FilePath = file.Path,
             // 无标题标签时用文件名回退作为标题（Android 的 FilePath 是 content:// URI，
@@ -98,8 +103,9 @@ public sealed class MediaScanner(SongRepo songs, DirectoryRepo directories, ITag
             AddedAt = DateTime.UtcNow,
             HasCover = tag.Cover is not null,
             CoverSource = tag.Cover is not null ? SongCoverSource.Embedded : SongCoverSource.None,
-            AudioKey = AudioKeyGen.Compute(file.Path, file.Length, file.ModifiedUtc)
+            AudioKey = content.Length > 0 ? AudioKeyGen.FromContent(content) : ""
         };
+    }
 
     private IEnumerable<IFileEntry> EnumerateAudioFiles(string folder)
     {

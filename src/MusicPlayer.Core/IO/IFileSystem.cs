@@ -26,4 +26,7 @@ public interface IFileSystem
 
     /// <summary>递归（或仅顶层）枚举目录下的全部文件（不含目录本身）。</summary>
     IEnumerable<IFileEntry> EnumerateFiles(string folder, bool recursive);
+
+    /// <summary>按路径读全部字节（Windows 读取实路径；Android 通过 ContentResolver 读 content://），供内容 hash 计算。</summary>
+    byte[] ReadAllBytes(string path);
 }

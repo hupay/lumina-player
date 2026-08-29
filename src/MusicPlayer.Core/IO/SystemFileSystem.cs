@@ -15,5 +15,7 @@ public sealed class SystemFileSystem : IFileSystem
         }
     }
 
+    public byte[] ReadAllBytes(string path) => File.ReadAllBytes(path);
+
     private sealed record FileEntry(string Path, string Name, long Length, DateTime ModifiedUtc) : IFileEntry;
 }

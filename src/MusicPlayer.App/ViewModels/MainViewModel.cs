@@ -25,8 +25,8 @@ public sealed partial class MainViewModel : ObservableObject
         services.Stats.RecordLaunch();
         // 清理时钟异常产生的脏统计时长
         try { services.Stats.Sanitize(); } catch { }
-        // 为老库歌曲补齐跨端 audio_key（供同步/备份关联）
-        try { services.Songs.BackfillAudioKeys(); } catch { }
+        // audio_key 由扫描器按内容 hash 迁移为统一跨端 key（c: 前缀）；旧库在首次扫描时自动补齐。
+        // 旧 BackfillAudioKeys 会填 path 派生 key（跨端不一致），已弃用，改由 MediaScanner 迁移。
 
         var saved = services.Settings.GetPlayback();
         ThemeService.ApplyAccent(saved.AccentColor);
