@@ -16,12 +16,19 @@
     <Setter Property="BorderBrush" Value="{DynamicResource ChampagneDimBrush}" />
   </Style>
 
-  <!-- 内置下拉框（ComboBox）边框/背景/文字随主题（点6：默认 Fluent 下方框不随主题变色） -->
+  <!-- 内置下拉框（ComboBox）边框/背景/文字随主题（点5/6：默认 Fluent 下方框不随主题、边框发白） -->
   <Style Selector="ComboBox">
     <Setter Property="Foreground" Value="{DynamicResource CreamBrush}" />
     <Setter Property="Background" Value="{DynamicResource InkRaisedBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource HairlineLightBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ChampagneDimBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
     <Setter Property="PlaceholderForeground" Value="{DynamicResource MutedDimBrush}" />
+  </Style>
+  <Style Selector="ComboBox:pointerover /template/ Border">
+    <Setter Property="BorderBrush" Value="{DynamicResource ChampagneBrush}" />
+  </Style>
+  <Style Selector="ComboBox /template/ Border#PART_PopupBorder">
+    <Setter Property="BorderBrush" Value="{DynamicResource ChampagneDimBrush}" />
   </Style>
   <Style Selector="ComboBoxItem">
     <Setter Property="Foreground" Value="{DynamicResource CreamBrush}" />

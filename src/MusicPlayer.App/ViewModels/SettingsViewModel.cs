@@ -219,16 +219,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     private void RemoveFolder(string folder)
     {
-        // 若该目录下有收录歌曲，先弹确认，避免误删
-        var affected = _services.Songs.All().Count(s => s.FilePath.StartsWith(folder, StringComparison.OrdinalIgnoreCase));
-        if (affected > 0)
-        {
-            PendingRemoveFolder = folder;
-            RemoveAffected = affected;
-            IsConfirmRemove = true;
-            return;
-        }
-        DoRemoveFolder(folder);
+        // 一律先弹确认（点4：点击不直接删，避免误触）
+        PendingRemoveFolder = folder;
+        RemoveAffected = _services.Songs.All().Count(s => s.FilePath.StartsWith(folder, StringComparison.OrdinalIgnoreCase));
+        IsConfirmRemove = true;
     }
 
     private void DoRemoveFolder(string folder)
@@ -341,6 +335,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// <summary>已连接且持记忆时才提供"移除记忆"。</summary>
     public bool CanForgetLanMemory => HasLanEnabled && _services.Lan.HasMemory;
 
+    /// <summary>仅显示在「局域网同步」区的同步/连接消息（不再污染顶部通用 Status，点2）。</summary>
+    [ObservableProperty] private string _lanMessage = "";
+
     /// <summary>最近局域网同步连接记录。</summary>
     public ObservableCollection<SyncLogEntry> LanSyncLogs { get; } = [];
 
@@ -379,7 +376,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             LanDeclinedOnce = false;
             _services.Settings.Set("lan_sync_declined", "0");
             LanRulePresent = true;
-            Status = MusicPlayer.App.App.IsMobile
+            LanMessage = MusicPlayer.App.App.IsMobile
                 ? (scan ? "已开启，正在扫描本网段并连接…" : "已开启，正在连接电脑…")
                 : $"已开启（端口 {LanPort}，手机可发现连接）";
             // 开启期间周期刷新状态：手机/客户端连上后，PC 的"已连接 N 台手机"能实时更新
@@ -389,7 +386,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         {
             LanDeclinedOnce = true;
             _services.Settings.Set("lan_sync_declined", "1");
-            Status = "未授权（UAC 被拒绝）。可再次点击「开启局域网同步」重新授权";
+            LanMessage = "未授权（UAC 被拒绝）。可再次点击「开启局域网同步」重新授权";
         }
         OnPropertyChanged(nameof(HasLanDeclined));
     }
@@ -427,7 +424,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         _ = Dispatcher.UIThread.InvokeAsync(() =>
         {
             LanRulePresent = _services.Lan.RuleExists();
-            Status = msg;
+            LanMessage = msg; // 同步结果只显示在「局域网同步」区（点2）
             OnPropertyChanged(nameof(LanSyncStatus));
             OnPropertyChanged(nameof(HasLanMemory));
             OnPropertyChanged(nameof(CanForgetLanMemory));
@@ -463,7 +460,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         var addr = _services.Lan.AccessAddress;
         if (string.IsNullOrWhiteSpace(addr))
         {
-            Status = "请先开启局域网同步，再复制连接地址";
+            LanMessage = "请先开启局域网同步，再复制连接地址";
             return;
         }
         var lifetime = Avalonia.Application.Current?.ApplicationLifetime
@@ -473,7 +470,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         {
             await cb.SetTextAsync(addr);
         }
-        Status = "连接地址已复制（30 分钟内有效），到手机粘贴即可连接";
+        LanMessage = "连接地址已复制（30 分钟内有效），到手机粘贴即可连接";
     }
 
     [RelayCommand]
@@ -481,10 +478,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         if (string.IsNullOrWhiteSpace(PastedAddress))
         {
-            Status = "请粘贴电脑端复制的连接地址";
+            LanMessage = "请粘贴电脑端复制的连接地址";
             return;
         }
-        Status = "正在用粘贴地址连接…";
+        LanMessage = "正在用粘贴地址连接…";
         _services.Lan.TryConnectByAddress(PastedAddress);
     }
 
@@ -495,14 +492,14 @@ public sealed partial class SettingsViewModel : ObservableObject
         LanRulePresent = false;
         OnPropertyChanged(nameof(HasLanEnabled));
         OnPropertyChanged(nameof(HasLanDeclined));
-        Status = "局域网同步已关闭";
+        LanMessage = "局域网同步已关闭";
     }
 
     [RelayCommand]
     private void SyncNow()
     {
         _services.Lan.TrySyncNow();
-        Status = "正在同步…";
+        LanMessage = "正在同步…";
     }
 
     [RelayCommand]
@@ -514,7 +511,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(HasLanDeclined));
         OnPropertyChanged(nameof(HasLanMemory));
         OnPropertyChanged(nameof(CanForgetLanMemory));
-        Status = "已移除记忆的连接";
+        LanMessage = "已移除记忆的连接";
     }
 
     // ============ 数据导出 / 导入（zip，仅元数据+封面，不含歌曲文件） ============

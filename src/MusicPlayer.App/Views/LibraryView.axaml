@@ -5,6 +5,44 @@
              xmlns:app="using:MusicPlayer.App"
              x:Class="MusicPlayer.Views.LibraryView"
              x:DataType="vm:LibraryViewModel">
+  <UserControl.Resources>
+    <!-- 专辑/歌手卡片模板（桌面/手机共用；面板由视图按平台切换 WrapPanel/UniformGrid） -->
+    <DataTemplate x:Key="AlbumCardTemplate" x:DataType="vm:AlbumItem">
+      <Button Background="Transparent" BorderThickness="0" Padding="0" Margin="0,0,14,14" Cursor="Hand"
+              Click="OnAlbumClick">
+        <StackPanel Width="158">
+          <Border Width="158" Height="158" CornerRadius="14" ClipToBounds="True"
+                  Background="{DynamicResource InkSoftBrush}" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
+            <Image Source="{Binding Cover}" Stretch="UniformToFill" />
+          </Border>
+          <TextBlock Text="{Binding Name}" Foreground="{DynamicResource CreamBrush}" FontSize="13" FontWeight="SemiBold"
+                     Margin="2,10,2,0" TextTrimming="CharacterEllipsis" />
+          <TextBlock Text="{Binding AlbumArtist}" Foreground="{DynamicResource MutedBrush}" FontSize="11"
+                     Margin="2,3,2,0" TextTrimming="CharacterEllipsis" />
+          <TextBlock Text="{Binding SongCountText}" Foreground="{DynamicResource MutedDimBrush}" FontSize="11" Margin="2,3,2,0" />
+        </StackPanel>
+      </Button>
+    </DataTemplate>
+    <DataTemplate x:Key="ArtistCardTemplate" x:DataType="vm:ArtistItem">
+      <Button Background="Transparent" BorderThickness="0" Padding="0" Margin="0,0,14,14" Cursor="Hand"
+              Click="OnArtistClick">
+        <StackPanel Width="150">
+          <Border Width="150" Height="150" CornerRadius="75" ClipToBounds="True"
+                  Background="{DynamicResource InkSoftBrush}" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
+            <Grid>
+              <TextBlock Text="♪" FontSize="48" Foreground="{DynamicResource MutedDimBrush}"
+                         HorizontalAlignment="Center" VerticalAlignment="Center" />
+              <Image Source="{Binding Cover}" Stretch="UniformToFill" />
+            </Grid>
+          </Border>
+          <TextBlock Text="{Binding Name}" Foreground="{DynamicResource CreamBrush}" FontSize="13" FontWeight="SemiBold"
+                     Margin="2,10,2,0" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center" />
+          <TextBlock Text="{Binding SongCountText}" Foreground="{DynamicResource MutedBrush}" FontSize="11"
+                     Margin="2,3,2,0" HorizontalAlignment="Center" />
+        </StackPanel>
+      </Button>
+    </DataTemplate>
+  </UserControl.Resources>
   <Grid RowDefinitions="Auto,Auto,*,Auto">
     <!-- 顶栏：标题 + 导入 -->
     <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="0,0,0,16">
@@ -110,71 +148,40 @@
         </Grid>
       </Border>
 
-      <!-- 专辑卡片墙 -->
+      <!-- 专辑卡片墙：桌面 WrapPanel（自然换行）/ 手机 UniformGrid(3)（等分填满，点3） -->
       <ScrollViewer IsVisible="{Binding IsAlbumsTab}">
-        <ItemsControl ItemsSource="{Binding Albums}">
-          <ItemsControl.ItemsPanel>
-            <ItemsPanelTemplate>
-              <WrapPanel />
-            </ItemsPanelTemplate>
-          </ItemsControl.ItemsPanel>
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="vm:AlbumItem">
-              <Button Background="Transparent" BorderThickness="0" Padding="0" Margin="0,0,14,14" Cursor="Hand"
-                      Click="OnAlbumClick">
-                <StackPanel Width="{Binding ., Converter={StaticResource MobileSize}, ConverterParameter=158}">
-                  <Border Width="{Binding ., Converter={StaticResource MobileSize}, ConverterParameter=158}"
-                          Height="{Binding ., Converter={StaticResource MobileSize}, ConverterParameter=158}"
-                          CornerRadius="14" ClipToBounds="True"
-                          Background="{DynamicResource InkSoftBrush}"
-                          BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
-                    <Image Source="{Binding Cover}" Stretch="UniformToFill" />
-                  </Border>
-                  <TextBlock Text="{Binding Name}" Foreground="{DynamicResource CreamBrush}" FontSize="13" FontWeight="SemiBold"
-                             Margin="2,10,2,0" TextTrimming="CharacterEllipsis" />
-                  <TextBlock Text="{Binding AlbumArtist}" Foreground="{DynamicResource MutedBrush}" FontSize="11"
-                             Margin="2,3,2,0" TextTrimming="CharacterEllipsis" />
-                  <TextBlock Text="{Binding SongCountText}" Foreground="{DynamicResource MutedDimBrush}" FontSize="11" Margin="2,3,2,0" />
-                </StackPanel>
-              </Button>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
+        <Grid>
+          <ItemsControl ItemsSource="{Binding Albums}" ItemTemplate="{StaticResource AlbumCardTemplate}"
+                        IsVisible="{Binding ., Converter={StaticResource PlatformVisibility}, ConverterParameter=desktop}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+          </ItemsControl>
+          <ItemsControl ItemsSource="{Binding Albums}" ItemTemplate="{StaticResource AlbumCardTemplate}"
+                        IsVisible="{Binding ., Converter={StaticResource PlatformVisibility}, ConverterParameter=mobile}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+          </ItemsControl>
+        </Grid>
       </ScrollViewer>
 
-      <!-- 歌手卡片 -->
+      <!-- 歌手卡片：桌面 WrapPanel / 手机 UniformGrid(3) -->
       <ScrollViewer IsVisible="{Binding IsArtistsTab}">
-        <ItemsControl ItemsSource="{Binding Artists}">
-          <ItemsControl.ItemsPanel>
-            <ItemsPanelTemplate>
-              <WrapPanel />
-            </ItemsPanelTemplate>
-          </ItemsControl.ItemsPanel>
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="vm:ArtistItem">
-              <Button Background="Transparent" BorderThickness="0" Padding="0" Margin="0,0,14,14" Cursor="Hand"
-                      Click="OnArtistClick">
-                <StackPanel Width="{Binding ., Converter={StaticResource MobileSize}, ConverterParameter=150}">
-                  <Border Width="{Binding ., Converter={StaticResource MobileSize}, ConverterParameter=150}"
-                          Height="{Binding ., Converter={StaticResource MobileSize}, ConverterParameter=150}"
-                          CornerRadius="{Binding ., Converter={StaticResource MobileSize}, ConverterParameter=75}" ClipToBounds="True"
-                          Background="{DynamicResource InkSoftBrush}"
-                          BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
-                    <Grid>
-                      <TextBlock Text="♪" FontSize="48" Foreground="{DynamicResource MutedDimBrush}"
-                                 HorizontalAlignment="Center" VerticalAlignment="Center" />
-                      <Image Source="{Binding Cover}" Stretch="UniformToFill" />
-                    </Grid>
-                  </Border>
-                  <TextBlock Text="{Binding Name}" Foreground="{DynamicResource CreamBrush}" FontSize="13" FontWeight="SemiBold"
-                             Margin="2,10,2,0" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center" />
-                  <TextBlock Text="{Binding SongCountText}" Foreground="{DynamicResource MutedBrush}" FontSize="11"
-                             Margin="2,3,2,0" HorizontalAlignment="Center" />
-                </StackPanel>
-              </Button>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
+        <Grid>
+          <ItemsControl ItemsSource="{Binding Artists}" ItemTemplate="{StaticResource ArtistCardTemplate}"
+                        IsVisible="{Binding ., Converter={StaticResource PlatformVisibility}, ConverterParameter=desktop}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+          </ItemsControl>
+          <ItemsControl ItemsSource="{Binding Artists}" ItemTemplate="{StaticResource ArtistCardTemplate}"
+                        IsVisible="{Binding ., Converter={StaticResource PlatformVisibility}, ConverterParameter=mobile}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+          </ItemsControl>
+        </Grid>
       </ScrollViewer>
 
       <!-- 歌单管理（编辑器） -->

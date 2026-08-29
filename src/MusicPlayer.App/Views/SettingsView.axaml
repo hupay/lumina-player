@@ -168,6 +168,7 @@
               <TextBlock Text="作为服务端与手机互通：歌曲/歌单/统计/音乐文件双向同步。开启后手机在同一 WiFi 下可自动发现本机并连接。"
                          FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
               <TextBlock Text="{Binding LanSyncStatus}" FontSize="12" Foreground="{DynamicResource ChampagneBrush}" />
+              <TextBlock Text="{Binding LanMessage}" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" IsVisible="{Binding LanMessage, Converter={StaticResource NotNullToBool}}" />
               <StackPanel Orientation="Horizontal" Spacing="10">
                 <Button Theme="{StaticResource ChampagneButton}" Content="开启" Padding="12,5"
                         IsVisible="{Binding HasLanDeclined, Converter={StaticResource InverseBool}}"
@@ -378,6 +379,7 @@
             <TextBlock Text="与电脑在同一 WiFi 下双向同步：歌曲/歌单/统计/音乐文件。下载到本机的歌曲存「下载/MusicPlayer」。"
                        FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
             <TextBlock Text="{Binding LanSyncStatus}" FontSize="12" Foreground="{DynamicResource ChampagneBrush}" />
+            <TextBlock Text="{Binding LanMessage}" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" IsVisible="{Binding LanMessage, Converter={StaticResource NotNullToBool}}" />
             <WrapPanel ItemSpacing="8">
               <!-- 未连接 -->
               <Button Theme="{StaticResource ChampagneButton}" Content="开启" Padding="12,5"
