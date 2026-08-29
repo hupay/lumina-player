@@ -187,9 +187,9 @@ public sealed class PlayerController : IAsyncDisposable
         {
             PositionChanged?.Invoke(this, new PositionChangedEventArgs(_player.Position));
         }
-        catch (ObjectDisposedException)
+        catch // 播放器已释放/并发 stop 时读位置可能抛（Android IllegalStateException），不能从 timer 回调漏出导致崩溃（点12）
         {
-            // 播放器已释放，忽略轮询
+            // 忽略轮询
         }
     }
 

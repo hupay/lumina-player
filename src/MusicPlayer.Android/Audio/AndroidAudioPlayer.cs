@@ -30,19 +30,27 @@ public sealed class AndroidAudioPlayer : IAudioPlayer
         set
         {
             _volume = Math.Clamp(value, 0f, 1f);
-            _player?.SetVolume(_volume, _volume);
+            try { _player?.SetVolume(_volume, _volume); } catch { } // 已释放时防崩
         }
     }
 
     public TimeSpan Position
     {
-        get => _player is null ? TimeSpan.Zero : TimeSpan.FromMilliseconds(_player.CurrentPosition);
+        get
+        {
+            var p = _player;
+            if (p is null) return TimeSpan.Zero;
+            try
+            {
+                return TimeSpan.FromMilliseconds(p.CurrentPosition);
+            }
+            catch { return TimeSpan.Zero; } // 播放器正被 Reset/Release 并发置空/释放时读会抛，见点12
+        }
         set
         {
-            if (_player is not null)
-            {
-                _player.SeekTo((int)value.TotalMilliseconds);
-            }
+            var p = _player;
+            if (p is null) return;
+            try { p.SeekTo((int)value.TotalMilliseconds); } catch { }
         }
     }
 
@@ -78,25 +86,27 @@ public sealed class AndroidAudioPlayer : IAudioPlayer
 
     public Task PlayAsync()
     {
-        if (_player is null)
+        var p = _player;
+        if (p is null)
         {
             return Task.CompletedTask;
         }
         // LoadAsync 内部 StopInternal 会把 _manualStop 置 true；重新播放必须清除，
         // 否则歌曲自然播完时 OnCompletion 会误判为手动停止而不触发队列下一首。
         _manualStop = false;
-        _player.Start();
+        try { p.Start(); } catch { return Task.CompletedTask; } // 已释放/并发置空时防崩（点12）
         SetState(PlayerState.Playing);
         return Task.CompletedTask;
     }
 
     public Task PauseAsync()
     {
-        if (_player is null)
+        var p = _player;
+        if (p is null)
         {
             return Task.CompletedTask;
         }
-        _player.Pause();
+        try { p.Pause(); } catch { return Task.CompletedTask; }
         SetState(PlayerState.Paused);
         return Task.CompletedTask;
     }
@@ -129,12 +139,14 @@ public sealed class AndroidAudioPlayer : IAudioPlayer
     private void StopInternal()
     {
         _manualStop = true;
-        if (_player is not null)
+        var p = _player;
+        if (p is not null)
         {
-            _player.Completion -= OnCompletion;
-            try { _player.Stop(); } catch { }
-            _player.Reset();
-            _player.Release();
+            p.Completion -= OnCompletion;
+            try { p.Stop(); } catch { }
+            // Reset/Release 可能抛 IllegalStateException（重复释放/并发读），必须隔离，否则从位置轮询触发崩溃（点12）
+            try { p.Reset(); } catch { }
+            try { p.Release(); } catch { }
             _player = null;
         }
         Duration = TimeSpan.Zero;

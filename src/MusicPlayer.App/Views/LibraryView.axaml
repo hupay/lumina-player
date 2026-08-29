@@ -39,9 +39,11 @@
                    Background="Transparent"
                    BorderThickness="0"
                    DoubleTapped="OnSongsDoubleTapped"
+                   Tapped="OnSongsTapped"
                    ScrollViewer.VerticalScrollBarVisibility="Auto">
             <ListBox.ContextMenu>
               <ContextMenu>
+                <MenuItem Header="编辑信息" Command="{Binding BeginEditSongCommand}" CommandParameter="{Binding SelectedSong}" />
                 <MenuItem Header="更换封面" Command="{Binding ChangeCoverCommand}" CommandParameter="{Binding SelectedSong}" />
                 <MenuItem Header="从媒体库移除" Command="{Binding DeleteSongCommand}" CommandParameter="{Binding SelectedSong}" />
                 <Separator />
