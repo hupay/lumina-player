@@ -255,6 +255,17 @@ public sealed class LanSyncServer : IDisposable
             var fmt = string.IsNullOrWhiteSpace(meta?.Format) ? "audio" : meta!.Format;
             var dest = Path.Combine(dir, $"{key}.{fmt}");
             await File.WriteAllBytesAsync(dest, req.Body);
+
+            // 按内容 hash 去重：PC 库若已有同内容的歌（哪怕 audioKey 不同，因路径派生导致跨端 key 不一致），不再新增行，避免歌曲表重复（点：PC歌曲表重复）
+            var contentSha = !string.IsNullOrEmpty(expected) ? expected : LanSyncProtocol.Sha256Hex(req.Body);
+            if (PcHasContent(contentSha))
+            {
+                Log.Info($"LAN同步 /file upload key={key} -> 跳过重复内容（PC 已有），bytes={req.Body.Length}");
+                _syncLog.Add(meta?.Title ?? "", "", null, "Android", "duplicate", $"跳过重复：{meta?.Title ?? key}");
+                await WriteText(stream, 200, "ok");
+                return;
+            }
+
             RegisterUploadedSong(key, dest, meta);
             Log.Info($"LAN同步 /file upload key={key} bytes={req.Body.Length} format={fmt} -> 200 ok");
             _syncLog.Add(meta?.Title ?? "", "", null, "Android", "success", $"上传歌曲：{meta?.Title ?? key}");
@@ -349,6 +360,27 @@ public sealed class LanSyncServer : IDisposable
             if (hit is not null) return hit;
         }
         return null;
+    }
+
+    private HashSet<string>? _pcContentShas; // 惰性缓存 PC 库已有歌曲文件的内容 SHA，用于按内容去重
+
+    /// <summary>PC 库是否已有该内容（按文件内容 SHA-256）；首次调用时对库内所有歌曲文件建一次索引。</summary>
+    private bool PcHasContent(string sha)
+    {
+        if (string.IsNullOrEmpty(sha)) return false;
+        _pcContentShas ??= BuildContentShaSet();
+        return _pcContentShas.Contains(sha);
+    }
+
+    private HashSet<string> BuildContentShaSet()
+    {
+        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var s in _songs.All())
+        {
+            if (s.AudioKey.Length == 0 || !File.Exists(s.FilePath)) continue;
+            try { set.Add(LanSyncProtocol.Sha256Hex(File.ReadAllBytes(s.FilePath))); } catch { }
+        }
+        return set;
     }
 
     /// <summary>把上传的歌登记进媒体库（FilePath={dataDir}/sync/{key}.{fmt}），GetByAudioKey 去重；用对端元数据填 Title/Artist/Album。</summary>
