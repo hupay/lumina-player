@@ -29,7 +29,11 @@ public sealed class Song
     public string DisplayTitle =>
         string.IsNullOrWhiteSpace(Title) ? System.IO.Path.GetFileNameWithoutExtension(FilePath) : Title;
 
-    public string DisplayArtist => string.IsNullOrWhiteSpace(Artist) ? "未知歌手" : Artist;
+    /// <summary>显示歌手：无标签为"未知歌手"；多人按主歌手+其余分隔显示（入库 Artist 保持原样，见 SongArtists）。</summary>
+    public string DisplayArtist =>
+        string.IsNullOrWhiteSpace(Artist)
+            ? "未知歌手"
+            : MusicPlayer.Core.Metadata.SongArtists.FormatDisplay(Artist);
 
     public string DisplayAlbum => string.IsNullOrWhiteSpace(Album) ? "未知专辑" : Album;
 }

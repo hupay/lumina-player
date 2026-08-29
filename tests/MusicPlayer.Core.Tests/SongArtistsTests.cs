@@ -1,0 +1,37 @@
+using MusicPlayer.Core.Metadata;
+
+namespace MusicPlayer.Core.Tests;
+
+public class SongArtistsTests
+{
+    [Theory]
+    [InlineData("A feat. B", "A", "A feat. B")]
+    [InlineData("A、B", "A", "A feat. B")]
+    [InlineData("A; B; C", "A", "A feat. B, C")]
+    [InlineData("A/B", "A", "A feat. B")]
+    [InlineData("A featuring B", "A", "A feat. B")]
+    [InlineData("单独", "单独", "单独")]
+    [InlineData("", "未知", "")]
+    public void Parses(string raw, string main, string display)
+    {
+        // MainArtist 空原样为""；显示空为""
+        var mainActual = string.IsNullOrEmpty(raw) ? "未知" : SongArtists.MainArtist(raw);
+        Assert.Equal(main, mainActual);
+        Assert.Equal(display, SongArtists.FormatDisplay(raw));
+    }
+
+    [Fact]
+    public void MainArtist_isolates_first_before_joiner()
+    {
+        Assert.Equal("周杰伦", SongArtists.MainArtist("周杰伦, 陈奕迅"));
+        Assert.Equal("A", SongArtists.MainArtist("A feat. B"));
+    }
+
+    [Fact]
+    public void Split_removes_empty_and_feat_residue()
+    {
+        var parts = SongArtists.Split("A feat. B; C");
+        Assert.Equal(["A", "B", "C"], parts);
+        Assert.Empty(SongArtists.Split("feat."));
+    }
+}

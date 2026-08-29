@@ -19,5 +19,6 @@ public enum SongCoverSource
     None,
     Embedded,
     Itunes,
-    Musicbrainz
+    Musicbrainz,
+    Sync
 }

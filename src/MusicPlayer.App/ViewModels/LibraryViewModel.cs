@@ -356,6 +356,48 @@ public sealed partial class LibraryViewModel : ObservableObject
         await Dispatcher.UIThread.InvokeAsync(Reload);
     }
 
+    // ============ 编辑歌曲信息（标题/歌手/专辑等，点8） ============
+    [ObservableProperty] private bool _isEditingSong;
+    [ObservableProperty] private long _editSongId;
+    [ObservableProperty] private string _editTitle = "";
+    [ObservableProperty] private string _editArtist = "";
+    [ObservableProperty] private string _editAlbum = "";
+    [ObservableProperty] private string _editAlbumArtist = "";
+    [ObservableProperty] private string _editGenre = "";
+
+    [RelayCommand]
+    private void BeginEditSong(SongItem? item)
+    {
+        if (item?.Song is not { } s) return;
+        EditSongId = s.Id;
+        EditTitle = s.Title;
+        EditArtist = s.Artist;
+        EditAlbum = s.Album;
+        EditAlbumArtist = s.AlbumArtist;
+        EditGenre = s.Genre;
+        IsEditingSong = true;
+    }
+
+    [RelayCommand]
+    private void ApplyEditSong()
+    {
+        var song = _services.Songs.GetById(EditSongId);
+        if (song is not null)
+        {
+            song.Title = EditTitle;
+            song.Artist = EditArtist;
+            song.Album = EditAlbum;
+            song.AlbumArtist = EditAlbumArtist;
+            song.Genre = EditGenre;
+            _services.Songs.Upsert(song);
+        }
+        IsEditingSong = false;
+        Reload();
+    }
+
+    [RelayCommand]
+    private void CancelEditSong() => IsEditingSong = false;
+
     // ============ 从媒体库移除歌曲 ============
     [RelayCommand]
     public void DeleteSong(SongItem? item)
