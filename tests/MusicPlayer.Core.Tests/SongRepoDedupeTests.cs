@@ -28,6 +28,29 @@ public class SongRepoDedupeTests
     }
 
     [Fact]
+    public void DedupeByContentKey_merges_legacy_key_copy_with_migrated_content()
+    {
+        using var temp = new TempDb();
+        using var dir = new TempDir();
+        // 两个不同文件，但内容相同（同一首歌的两份拷贝）
+        var f1 = Path.Combine(dir.Path, "same1.mp3");
+        var f2 = Path.Combine(dir.Path, "same2.mp3");
+        File.WriteAllText(f1, "content-x");
+        File.WriteAllText(f2, "content-x");
+        var sha = MusicPlayer.Core.Models.AudioKeyGen.FromContent(File.ReadAllBytes(f1)); // 内容 hash（c: 前缀）
+        var songs = new SongRepo(temp.Db);
+
+        // 一份已迁移（c: 内容 key），另一份旧 key（路径 key），但内容相同 → 应归并成一份
+        songs.Upsert(new Song { FilePath = f1, Title = "A", AudioKey = sha, Format = "mp3" });
+        songs.Upsert(new Song { FilePath = f2, Title = "A", AudioKey = "abcdef123456", Format = "mp3" });
+
+        var removed = songs.DedupeByContentKey();
+
+        Assert.Equal(1, removed);
+        Assert.Single(songs.All());
+    }
+
+    [Fact]
     public void DedupeByContentKey_does_not_touch_unique_songs()
     {
         using var temp = new TempDb();

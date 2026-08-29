@@ -201,16 +201,23 @@ public sealed class SongRepo(Database db)
     /// </summary>
     public int DedupeByContentKey()
     {
-        var groups = All()
-            .Where(s => s.AudioKey.Length > 0 && s.AudioKey.StartsWith("c:", StringComparison.Ordinal))
-            .GroupBy(s => s.AudioKey, StringComparer.Ordinal)
-            .Where(g => g.Count() > 1)
-            .ToList();
+        // 以"内容 hash"为归并键：c: 前缀直接用其 key；旧格式 key（未迁移）的文件若可读则重算内容 hash 并入同组，
+        // 这样"已迁移的 c: 拷贝"与"旧 key 的同内容拷贝"会被归到一起删成一份。
+        var byHash = new Dictionary<string, List<Song>>(StringComparer.Ordinal);
+        foreach (var s in All())
+        {
+            var key = s.AudioKey.StartsWith("c:", StringComparison.Ordinal) ? s.AudioKey : TryContentHash(s.FilePath);
+            if (key is null) key = "legacy:" + s.Id; // 读不到内容（content:// / 文件缺失）各自独立
+            if (!byHash.TryGetValue(key, out var list)) byHash[key] = list = new List<Song>();
+            list.Add(s);
+        }
+
         int removed = 0;
         using var conn = db.Open();
         using var tx = conn.BeginTransaction();
-        foreach (var g in groups)
+        foreach (var g in byHash.Values)
         {
+            if (g.Count <= 1) continue;
             var ordered = g.OrderBy(s => KeepRank(s)).ThenBy(s => s.FilePath.Length).ThenBy(s => s.Id).ToList();
             var keep = ordered[0];
             foreach (var dup in ordered.Skip(1))
@@ -225,6 +232,17 @@ public sealed class SongRepo(Database db)
         }
         tx.Commit();
         return removed;
+    }
+
+    /// <summary>文件可读则返回内容 hash（c: 前缀），不可读（content:// / 缺失）返回 null。</summary>
+    private static string? TryContentHash(string path)
+    {
+        try
+        {
+            if (string.IsNullOrEmpty(path) || !File.Exists(path)) return null;
+            return AudioKeyGen.FromContent(File.ReadAllBytes(path));
+        }
+        catch { return null; }
     }
 
     /// <summary>保留优先级：真实库文件(非 sync 目录)>其它；0=优先保留。</summary>
