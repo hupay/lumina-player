@@ -8,8 +8,7 @@
     <Nullable>enable</Nullable>
     <RootNamespace>MusicPlayer.Android</RootNamespace>
     <ApplicationId>com.musicplayer.app</ApplicationId>
-    <ApplicationVersion>1</ApplicationVersion>
-    <ApplicationDisplayVersion>1.0.0</ApplicationDisplayVersion>
+    <!-- ApplicationVersion/ApplicationDisplayVersion 由根目录 Directory.Build.props 自举（1.年份.计数） -->
     <AssemblyTitle>MusicPlayer</AssemblyTitle>
     <Product>MusicPlayer</Product>
     <Description>轻奢风音乐播放器（.NET/Avalonia）</Description>

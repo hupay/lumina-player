@@ -1,0 +1,19 @@
+<Project>
+  <!-- 版本自举：读 version/buildcount.txt（git 跟踪），版本 = 1.当前年.当年次数。
+       计数由 pack.ps1 每次打包 +1；裸 dotnet publish 用当前计数（不自动 +1）。
+       GitHub Actions 由工作流负责 +1 并 commit 回仓库。 -->
+  <PropertyGroup>
+    <MusicPlayerBuildCount>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)version/buildcount.txt').Trim())</MusicPlayerBuildCount>
+    <MusicPlayerYear>$([System.DateTime]::Now.Year)</MusicPlayerYear>
+    <MusicPlayerVersion>1.$(MusicPlayerYear).$(MusicPlayerBuildCount)</MusicPlayerVersion>
+
+    <!-- 三/四段版本 -->
+    <Version>$(MusicPlayerVersion)</Version>
+    <AssemblyVersion>$(MusicPlayerVersion).0</AssemblyVersion>
+    <FileVersion>$(MusicPlayerVersion).0</FileVersion>
+
+    <!-- Android 显示版本 + versionCode（整数，单调递增 = 年*1000+计数） -->
+    <ApplicationDisplayVersion>$(MusicPlayerVersion)</ApplicationDisplayVersion>
+    <ApplicationVersion>$([MSBuild]::Add($([MSBuild]::Multiply('$(MusicPlayerYear)', 1000)), '$(MusicPlayerBuildCount)'))</ApplicationVersion>
+  </PropertyGroup>
+</Project>
