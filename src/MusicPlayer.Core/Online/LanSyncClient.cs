@@ -281,6 +281,57 @@ public sealed class LanSyncClient
         }
     }
 
+    // ============ 封面 / 歌词 / 歌手图 双向同步（点2） ============
+
+    /// <summary>下载某歌封面字节（无则 null）。</summary>
+    public async Task<byte[]?> DownloadCoverAsync(string baseUrl, string audioKey, CancellationToken ct = default)
+        => await GetBytesOrNullAsync(AppendAccess($"{baseUrl}/cover?key={Uri.EscapeDataString(audioKey)}"), ct);
+
+    /// <summary>上传某歌封面字节（成功 true）。</summary>
+    public async Task<bool> UploadCoverAsync(string baseUrl, string audioKey, byte[] bytes, CancellationToken ct = default)
+        => await PostBytesAsync(AppendAccess($"{baseUrl}/cover?key={Uri.EscapeDataString(audioKey)}"), bytes, ct);
+
+    /// <summary>下载某歌歌词（无则 null）。</summary>
+    public async Task<string?> DownloadLyricsAsync(string baseUrl, string audioKey, CancellationToken ct = default)
+    {
+        var bytes = await GetBytesOrNullAsync(AppendAccess($"{baseUrl}/lyrics?key={Uri.EscapeDataString(audioKey)}"), ct);
+        return bytes is null ? null : Encoding.UTF8.GetString(bytes);
+    }
+
+    /// <summary>上传某歌歌词（成功 true）。</summary>
+    public async Task<bool> UploadLyricsAsync(string baseUrl, string audioKey, string text, CancellationToken ct = default)
+        => await PostBytesAsync(AppendAccess($"{baseUrl}/lyrics?key={Uri.EscapeDataString(audioKey)}"), Encoding.UTF8.GetBytes(text), ct);
+
+    /// <summary>下载某歌手图字节（无则 null）。</summary>
+    public async Task<byte[]?> DownloadArtistImageAsync(string baseUrl, string artist, CancellationToken ct = default)
+        => await GetBytesOrNullAsync(AppendAccess($"{baseUrl}/artistimg?name={Uri.EscapeDataString(artist)}"), ct);
+
+    /// <summary>上传某歌手图字节（成功 true）。</summary>
+    public async Task<bool> UploadArtistImageAsync(string baseUrl, string artist, byte[] bytes, CancellationToken ct = default)
+        => await PostBytesAsync(AppendAccess($"{baseUrl}/artistimg?name={Uri.EscapeDataString(artist)}"), bytes, ct);
+
+    private async Task<byte[]?> GetBytesOrNullAsync(string url, CancellationToken ct)
+    {
+        try
+        {
+            using var resp = await _http.GetAsync(url, ct);
+            if (!resp.IsSuccessStatusCode) return null;
+            return await resp.Content.ReadAsByteArrayAsync(ct);
+        }
+        catch { return null; }
+    }
+
+    private async Task<bool> PostBytesAsync(string url, byte[] body, CancellationToken ct)
+    {
+        try
+        {
+            var content = new ByteArrayContent(body);
+            using var resp = await _http.PostAsync(url, content, ct);
+            return resp.IsSuccessStatusCode;
+        }
+        catch { return false; }
+    }
+
     /// <summary>完整双向同步：交换清单 → 下载 PC 有、本地无的（HaveHere）；上传 PC 缺、本地有的（MissingHere）。</summary>
     public async Task<SyncSummary> SyncAsync(
         string baseUrl,

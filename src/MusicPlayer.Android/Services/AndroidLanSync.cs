@@ -22,10 +22,12 @@ public sealed class AndroidLanSync : ILanSync
     private readonly SettingsRepo _settings;
     private readonly string _appData;
     private readonly LanSyncClient _client = new();
+    private readonly LyricsRepo _lyrics;
+    private readonly CoverRepo _covers;
 
     private readonly SyncLogRepo _syncLog;
 
-    public AndroidLanSync(Context context, SongRepo songs, PlaylistRepo playlists, Database db, SettingsRepo settings, string appData, SyncLogRepo syncLog)
+    public AndroidLanSync(Context context, SongRepo songs, PlaylistRepo playlists, Database db, SettingsRepo settings, string appData, SyncLogRepo syncLog, LyricsRepo lyrics, CoverRepo covers)
     {
         _context = context;
         _songs = songs;
@@ -34,6 +36,8 @@ public sealed class AndroidLanSync : ILanSync
         _settings = settings;
         _appData = appData;
         _syncLog = syncLog;
+        _lyrics = lyrics;
+        _covers = covers;
     }
 
     public bool RuleExists() => _settings.Get("lan_sync_enabled") == "1";
@@ -62,9 +66,9 @@ public sealed class AndroidLanSync : ILanSync
                     SyncStateChanged?.Invoke(false, "未能连接已记住的电脑：广播也不可达，可点「粘贴连接」");
                     return;
                 }
-                var ok = await SyncOnce(baseUrl);
+                var (ok, summary) = await SyncOnce(baseUrl);
                 _settings.Set("lan_sync_enabled", ok ? "1" : "0");
-                SyncStateChanged?.Invoke(ok, ok ? "同步完成" : "同步失败，请重试");
+                SyncStateChanged?.Invoke(ok, ok ? summary : "同步失败，请重试");
             }
             catch (Exception ex)
             {
@@ -148,16 +152,16 @@ public sealed class AndroidLanSync : ILanSync
                     return;
                 }
                 var peer = await _client.GetPeerInfoAsync(baseUrl);
-                var ok = await SyncOnce(baseUrl);
+                var (ok, summary) = await SyncOnce(baseUrl);
                 // 成功才记忆：广播/扫描发现无 key → 记空 key（exp=0），下次免广播直连
                 var hadKey = _client.AccessKey.Length > 0;
                 RememberConnection(baseUrl, _client.AccessKey, hadKey ? _client.AccessExpiresAt : 0, peer);
                 _settings.Set("lan_sync_enabled", ok ? "1" : "0");
                 _syncLog.Add(peer?.Name ?? "", peer?.Ip ?? "", peer?.Port, peer?.Platform ?? "PC", ok ? "success" : "fail",
-                    ok ? "同步完成" : "同步失败");
+                    ok ? summary : "同步失败");
                 SyncStateChanged?.Invoke(ok,
-                    ok && peer is not null ? $"连接成功：{peer.Name}（{peer.Ip}:{peer.Port}），同步完成"
-                    : ok ? "同步完成：已与电脑互通" : "同步失败，请重试");
+                    ok && peer is not null ? $"连接成功：{peer.Name}（{peer.Ip}:{peer.Port}），{summary}"
+                    : ok ? summary : "同步失败，请重试");
             }
             catch (Exception ex)
             {
@@ -216,17 +220,17 @@ public sealed class AndroidLanSync : ILanSync
 
                 // 用有效地址同步（key 已设置）
                 var peer2 = await _client.GetPeerInfoAsync(valid.BaseUrl);
-                var ok = await SyncOnce(valid.BaseUrl);
+                var (ok, summary) = await SyncOnce(valid.BaseUrl);
                 _settings.Set("lan_sync_enabled", ok ? "1" : "0");
                 if (ok)
                 {
                     RememberConnection(valid.BaseUrl, valid.Key, valid.ExpiresAt, peer2); // 记住这条有效连接
                 }
                 _syncLog.Add(peer2?.Name ?? "", peer2?.Ip ?? "", peer2?.Port, peer2?.Platform ?? "PC", ok ? "success" : "fail",
-                    ok ? "连接成功（粘贴地址）：" + peer2?.Name : "同步失败（粘贴地址）");
+                    ok ? $"连接成功（粘贴地址）：{peer2?.Name}，{summary}" : "同步失败（粘贴地址）");
                 SyncStateChanged?.Invoke(ok,
-                    ok && peer2 is not null ? $"连接成功：{peer2.Name}（{peer2.Ip}:{peer2.Port}），同步完成"
-                    : ok ? "连接成功，已与电脑互通" : "同步失败，请重试");
+                    ok && peer2 is not null ? $"连接成功：{peer2.Name}（{peer2.Ip}:{peer2.Port}），{summary}"
+                    : ok ? summary : "同步失败，请重试");
             }
             catch (Exception ex)
             {
@@ -237,8 +241,8 @@ public sealed class AndroidLanSync : ILanSync
         return true;
     }
 
-    /// <summary>完整双向同步：merge → 下载 PC 有、本地无的（HaveHere，登记进媒体库）；上传 PC 缺、本地有的（MissingHere）；再合并双向歌单。</summary>
-    private async Task<bool> SyncOnce(string baseUrl)
+    /// <summary>完整双向同步：merge → 下载 PC 有、本地无的（HaveHere，登记进媒体库）；上传 PC 缺、本地有的（MissingHere）；再合并双向歌单。返回 (成功, 概略)。</summary>
+    private async Task<(bool ok, string summary)> SyncOnce(string baseUrl)
     {
         try
         {
@@ -254,6 +258,10 @@ public sealed class AndroidLanSync : ILanSync
             // 本地已有 audio_key（下载去重）
             var localKeys = _songs.All().Where(s => s.AudioKey.Length > 0).Select(s => s.AudioKey).ToHashSet();
 
+            // 记录本次涉及的歌曲，供封面/歌词交换
+            var downloadedKeys = new List<string>();
+            var uploadedKeys = new List<string>();
+
             // 1) PC 有、本地没有（HaveHere）：下载音频存到公共 Download/MusicPlayer（用户可见），并登记进媒体库
             foreach (var key in merge.HaveHere)
             {
@@ -263,11 +271,13 @@ public sealed class AndroidLanSync : ILanSync
                     var bytes = await _client.DownloadBytesAsync(baseUrl, key);
                     if (bytes.Length > 0)
                     {
-                        var uri = SaveToPublicDownload(key + ".audio", bytes);
+                        metaByKey.TryGetValue(key, out var meta);
+                        var fmt = string.IsNullOrWhiteSpace(meta?.Format) ? "audio" : meta!.Format;
+                        var uri = SaveToPublicDownload($"{key}.{fmt}", bytes);
                         if (uri is not null)
                         {
-                            metaByKey.TryGetValue(key, out var meta);
                             UpsertDownloadedSong(key, uri, meta);
+                            downloadedKeys.Add(key);
                         }
                     }
                 }
@@ -282,24 +292,89 @@ public sealed class AndroidLanSync : ILanSync
                 if (raw.StartsWith("content:", StringComparison.OrdinalIgnoreCase))
                 {
                     var bytes = ReadContentBytes(raw);
-                    if (bytes.Length > 0) await _client.UploadBytesAsync(baseUrl, key, bytes);
+                    if (bytes.Length > 0) { await _client.UploadBytesAsync(baseUrl, key, bytes); uploadedKeys.Add(key); }
                 }
                 else if (File.Exists(raw))
                 {
                     await _client.UploadAsync(baseUrl, key, raw);
+                    uploadedKeys.Add(key);
                 }
             }
 
-            // 3) 双向歌单：把 PC 歌单按名称合并到本地
+            // 2.5) 封面/歌词双向：下载端对端有而本地缺则拉；上传端本地有则推（减少重复调在线服务，点2）
+            await SyncCoversLyricsAsync(baseUrl, downloadedKeys, uploadedKeys, metaByKey);
+
+            // 3) 二次 merge：此时 PC 库已含刚上传的歌，再合并一次让手机歌单能映射到 PC 里存在的歌（点1：手机歌单同步到 PC）
+            _ = await _client.MergeAsync(baseUrl, mine);
+
+            // 4) 双向歌单 + 歌曲元数据：PC 歌单按名称合并到本地、同 audioKey 的歌用 PC 元数据覆盖（编辑后同步覆盖）
+            var playlistApplied = 0;
             if (pc is not null)
             {
-                PlaylistSync.Apply(pc, _playlists, _songs);
+                playlistApplied = PlaylistSync.Apply(pc, _playlists, _songs);
+                MetadataSync.Apply(pc, _songs);
             }
-            return true;
+            var summary = BuildSyncSummary(downloadedKeys.Count, uploadedKeys.Count, playlistApplied);
+            return (true, summary);
         }
         catch
         {
-            return false;
+            return (false, "同步失败");
+        }
+    }
+
+    /// <summary>概略：下载 X 首、上传 Y 首、歌单 P（点3，只显示在局域网设置一处）。</summary>
+    private static string BuildSyncSummary(int downloaded, int uploaded, int playlists)
+        => $"同步完成：下载 {downloaded} 首、上传 {uploaded} 首" +
+           (playlists > 0 ? $"，歌单 {playlists} 个" : "");
+
+    /// <summary>封面/歌词双向交换：下载端对端有而本地缺则拉；上传端本地有则推。单曲失败跳过。</summary>
+    private async Task SyncCoversLyricsAsync(string baseUrl, List<string> downloadedKeys, List<string> uploadedKeys, Dictionary<string, LanSongDto> metaByKey)
+    {
+        // 拉：对端有封面/歌词、本地缺
+        foreach (var key in downloadedKeys)
+        {
+            if (!metaByKey.TryGetValue(key, out var meta)) continue;
+            var local = _songs.GetByAudioKey(key);
+            if (local is null) continue;
+            try
+            {
+                if (meta.HasCover && !local.HasCover)
+                {
+                    var cover = await _client.DownloadCoverAsync(baseUrl, key);
+                    if (cover is { Length: > 0 })
+                    {
+                        _covers.Save(local.Id, cover);
+                        local.HasCover = true; local.CoverSource = SongCoverSource.Sync;
+                        _songs.Upsert(local);
+                    }
+                }
+                if (meta.HasLyrics && !_lyrics.Has(local.Id))
+                {
+                    var text = await _client.DownloadLyricsAsync(baseUrl, key);
+                    if (!string.IsNullOrWhiteSpace(text)) _lyrics.Upsert(local.Id, text, "sync");
+                }
+            }
+            catch { }
+        }
+
+        // 推：本地有封面/歌词、对端缺（把清单里该歌 hasCover/hasLyrics 视为对端"有"，否则尝试推）
+        foreach (var key in uploadedKeys)
+        {
+            var local = _songs.GetByAudioKey(key);
+            if (local is null) continue;
+            try
+            {
+                if (_covers.Get(local.Id) is { } coverPath)
+                {
+                    await _client.UploadCoverAsync(baseUrl, key, await File.ReadAllBytesAsync(coverPath));
+                }
+                if (_lyrics.Get(local.Id) is { } lyric)
+                {
+                    await _client.UploadLyricsAsync(baseUrl, key, lyric);
+                }
+            }
+            catch { }
         }
     }
 
@@ -316,7 +391,8 @@ public sealed class AndroidLanSync : ILanSync
             manifest.Songs.Add(new LanSongDto
             {
                 AudioKey = s.AudioKey, Title = s.DisplayTitle, Artist = s.DisplayArtist,
-                Album = s.DisplayAlbum, SizeBytes = s.SizeBytes ?? 0
+                Album = s.DisplayAlbum, SizeBytes = s.SizeBytes ?? 0,
+                Format = s.Format, HasCover = s.HasCover, HasLyrics = _lyrics.Has(s.Id)
             });
         }
         foreach (var p in _playlists.All())
@@ -375,7 +451,7 @@ public sealed class AndroidLanSync : ILanSync
             Title = string.IsNullOrWhiteSpace(meta?.Title) ? key : meta!.Title, // 无标题显示 key，避免 content:// URI 被截成乱码
             Artist = meta?.Artist ?? "",
             Album = meta?.Album ?? "",
-            Format = "audio", // .audio 无真实扩展名；播放/标签读取都走 content://，不依赖扩展名
+            Format = string.IsNullOrWhiteSpace(meta?.Format) ? "audio" : meta!.Format,
             SizeBytes = meta?.SizeBytes,
             AddedAt = DateTime.UtcNow
         });

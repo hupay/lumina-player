@@ -408,6 +408,7 @@ public sealed partial class SettingsViewModel : ObservableObject
                 if (!MusicPlayer.App.App.IsMobile)
                 {
                     OnPropertyChanged(nameof(LanSyncStatus));
+                    RefreshSyncLogs(); // 服务端持续写 sync_log，桌面"最近连接"实时刷新（点9）
                 }
                 else
                 {
