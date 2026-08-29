@@ -8,7 +8,9 @@
     <Nullable>enable</Nullable>
     <RootNamespace>MusicPlayer.Android</RootNamespace>
     <ApplicationId>com.musicplayer.app</ApplicationId>
-    <!-- ApplicationVersion/ApplicationDisplayVersion 由根目录 Directory.Build.props 自举（1.年份.计数） -->
+    <!-- 版本自举：项目体求值在 Android SDK 默认 props 之后，覆写其 1/1.0.0 默认（Directory.Build.props 提供 MusicPlayerYear/BuildCount/Version） -->
+    <ApplicationVersion>$([MSBuild]::Add($([MSBuild]::Multiply('$(MusicPlayerYear)', 1000)), '$(MusicPlayerBuildCount)'))</ApplicationVersion>
+    <ApplicationDisplayVersion>$(MusicPlayerVersion)</ApplicationDisplayVersion>
     <AssemblyTitle>MusicPlayer</AssemblyTitle>
     <Product>MusicPlayer</Product>
     <Description>轻奢风音乐播放器（.NET/Avalonia）</Description>
@@ -39,5 +41,13 @@
     <ProjectReference Include="..\MusicPlayer.App\MusicPlayer.App.csproj" />
     <ProjectReference Include="..\MusicPlayer.Core\MusicPlayer.Core.csproj" />
   </ItemGroup>
+
+  <!-- 强制在生成 Android manifest 前写入版本：否则 Android SDK 默认 props 会把 ApplicationVersion/DisplayVersion 覆盖成 1/1.0.0 -->
+  <Target Name="ForceAndroidVersion" BeforeTargets="_GetAndroidPackageName">
+    <PropertyGroup>
+      <ApplicationVersion>$([MSBuild]::Add($([MSBuild]::Multiply('$(MusicPlayerYear)', 1000)), '$(MusicPlayerBuildCount)'))</ApplicationVersion>
+      <ApplicationDisplayVersion>$(MusicPlayerVersion)</ApplicationDisplayVersion>
+    </PropertyGroup>
+  </Target>
 
 </Project>
