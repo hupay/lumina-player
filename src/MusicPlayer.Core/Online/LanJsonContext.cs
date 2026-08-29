@@ -19,6 +19,10 @@ public sealed class LanSongDto
     [JsonPropertyName("artist")] public string Artist { get; set; } = "";
     [JsonPropertyName("album")] public string Album { get; set; } = "";
     [JsonPropertyName("sizeBytes")] public long SizeBytes { get; set; }
+    /// <summary>音频格式（如 mp3/flac），用于下载文件名用真实扩展名保存、且可被扫描器识别。</summary>
+    [JsonPropertyName("format")] public string Format { get; set; } = "";
+    [JsonPropertyName("hasCover")] public bool HasCover { get; set; }
+    [JsonPropertyName("hasLyrics")] public bool HasLyrics { get; set; }
 }
 
 public sealed class LanPlaylistDto

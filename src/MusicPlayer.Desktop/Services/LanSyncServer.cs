@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using MusicPlayer.Core.Data;
 using MusicPlayer.Core.Logging;
+using MusicPlayer.Core.Models;
 using MusicPlayer.Core.Online;
 
 namespace MusicPlayer.Desktop.Services;
@@ -24,9 +25,14 @@ public sealed class LanSyncServer : IDisposable
     private readonly Database _db;
     private readonly string _dataDir;
     private readonly SettingsRepo _settings;
+    private readonly LyricsRepo _lyrics;
+    private readonly SyncLogRepo _syncLog;
 
     /// <summary>已交换信息的客户端（IP → 名称+时间）；仅"真正同步过"（/merge 换清单）才算连接，/hello 探测不算。</summary>
     private readonly ConcurrentDictionary<string, (string Name, DateTime Time)> _clients = new();
+
+    /// <summary>客户端上次 /merge 上报的清单（IP → manifest），供 /file 上传后用其元数据登记入库。</summary>
+    private readonly ConcurrentDictionary<string, LanManifestDto> _remoteManifests = new();
 
     private TcpListener? _listener;
     private CancellationTokenSource? _cts;
@@ -40,6 +46,8 @@ public sealed class LanSyncServer : IDisposable
         _db = db;
         _dataDir = dataDir;
         _settings = new SettingsRepo(db);
+        _lyrics = new LyricsRepo(db);
+        _syncLog = new SyncLogRepo(db);
     }
 
     public bool Running => _listener is not null;
@@ -179,11 +187,26 @@ public sealed class LanSyncServer : IDisposable
                     return;
                 case "merge":
                     var remote = JsonSerializer.Deserialize(req.Body, LanJsonContext.Default.LanManifestDto);
-                    if (clientIp is not null) _clients[clientIp] = (remote?.DeviceName ?? "", DateTime.UtcNow);
+                    if (clientIp is not null)
+                    {
+                        _clients[clientIp] = (remote?.DeviceName ?? "", DateTime.UtcNow);
+                        if (remote is not null) _remoteManifests[clientIp] = remote; // 缓存对端清单，供上传后登记入库
+                    }
                     var mergeResult = Merge(remote); // Merge 内已应用对端歌单
                     Log.Info($"LAN同步 /merge from {clientIp} device={remote?.DeviceName} songs={remote?.Songs.Count} playlists={remote?.Playlists.Count} -> haveHere={mergeResult.HaveHere.Count} missingHere={mergeResult.MissingHere.Count}");
+                    _syncLog.Add(remote?.DeviceName ?? "", clientIp ?? "", LanSyncProtocol.WebPort, "Android", "success",
+                        $"已连接：下载以提供给对端 {mergeResult.HaveHere.Count} 首、接收对端 {mergeResult.MissingHere.Count} 首");
                     await WriteBytes(stream, 200, "application/json",
                         JsonSerializer.SerializeToUtf8Bytes(mergeResult, LanJsonContext.Default.LanMergeResult));
+                    return;
+                case "cover":
+                    await HandleMediaBytes(stream, req, isCover: true);
+                    return;
+                case "lyrics":
+                    await HandleLyrics(stream, req);
+                    return;
+                case "artistimg":
+                    await HandleArtistImage(stream, req);
                     return;
                 default:
                     await WriteText(stream, 404, "not found");
@@ -227,14 +250,124 @@ public sealed class LanSyncServer : IDisposable
                 await WriteText(stream, 400, "hash-mismatch");
                 return;
             }
-            await File.WriteAllBytesAsync(Path.Combine(dir, key + ".audio"), req.Body);
-            Log.Info($"LAN同步 /file upload key={key} bytes={req.Body.Length} -> 200 ok");
+            // 用对端清单里的元数据登记入库（否则上传的歌进不了 PC 媒体库、其歌单被跳过）
+            var meta = FindRemoteMeta(key);
+            var fmt = string.IsNullOrWhiteSpace(meta?.Format) ? "audio" : meta!.Format;
+            var dest = Path.Combine(dir, $"{key}.{fmt}");
+            await File.WriteAllBytesAsync(dest, req.Body);
+            RegisterUploadedSong(key, dest, meta);
+            Log.Info($"LAN同步 /file upload key={key} bytes={req.Body.Length} format={fmt} -> 200 ok");
+            _syncLog.Add(meta?.Title ?? "", "", null, "Android", "success", $"上传歌曲：{meta?.Title ?? key}");
             await WriteText(stream, 200, "ok");
         }
         else
         {
             await WriteText(stream, 400, "bad");
         }
+    }
+
+    /// <summary>封面 GET/POST：GET 按 audioKey→songId 读 CoverRepo 返回字节；POST 写入 CoverRepo 并标记 HasCover。</summary>
+    private async Task HandleMediaBytes(NetworkStream stream, HttpRequest req, bool isCover)
+    {
+        var q = ParseQuery(req.PathAndQuery);
+        var key = q.TryGetValue("key", out var k) ? k : "";
+        if (string.IsNullOrEmpty(key)) { await WriteText(stream, 400, "bad"); return; }
+        var song = _songs.GetByAudioKey(key);
+        if (song is null) { await WriteText(stream, 404, "missing-song"); return; }
+
+        if (req.Method == "GET")
+        {
+            var coverPath = _covers.Get(song.Id);
+            if (coverPath is null) { await WriteText(stream, 404, "missing"); return; }
+            await WriteBytes(stream, 200, "image/*", await File.ReadAllBytesAsync(coverPath));
+        }
+        else if (req.Method == "POST")
+        {
+            _covers.Save(song.Id, req.Body);
+            if (!song.HasCover) { song.HasCover = true; song.CoverSource = SongCoverSource.Embedded; _songs.Upsert(song); }
+            await WriteText(stream, 200, "ok");
+        }
+        else { await WriteText(stream, 400, "bad"); }
+    }
+
+    /// <summary>歌词 GET/POST：GET 返回 LyricsRepo 文本；POST 写入（source="sync"）。</summary>
+    private async Task HandleLyrics(NetworkStream stream, HttpRequest req)
+    {
+        var q = ParseQuery(req.PathAndQuery);
+        var key = q.TryGetValue("key", out var k) ? k : "";
+        if (string.IsNullOrEmpty(key)) { await WriteText(stream, 400, "bad"); return; }
+        var song = _songs.GetByAudioKey(key);
+        if (song is null) { await WriteText(stream, 404, "missing-song"); return; }
+
+        if (req.Method == "GET")
+        {
+            var text = _lyrics.Get(song.Id);
+            if (text is null) { await WriteText(stream, 404, "missing"); return; }
+            await WriteBytes(stream, 200, "text/plain; charset=utf-8", Encoding.UTF8.GetBytes(text));
+        }
+        else if (req.Method == "POST")
+        {
+            _lyrics.Upsert(song.Id, Encoding.UTF8.GetString(req.Body), "sync");
+            await WriteText(stream, 200, "ok");
+        }
+        else { await WriteText(stream, 400, "bad"); }
+    }
+
+    /// <summary>歌手图 GET/POST：GET 读 {dataDir}/artists/{hash}.jpg；POST 写入。</summary>
+    private async Task HandleArtistImage(NetworkStream stream, HttpRequest req)
+    {
+        var q = ParseQuery(req.PathAndQuery);
+        var name = q.TryGetValue("name", out var n) ? n : "";
+        if (string.IsNullOrEmpty(name)) { await WriteText(stream, 400, "bad"); return; }
+        var path = ArtistImagePath(name);
+
+        if (req.Method == "GET")
+        {
+            if (!File.Exists(path)) { await WriteText(stream, 404, "missing"); return; }
+            await WriteBytes(stream, 200, "image/jpeg", await File.ReadAllBytesAsync(path));
+        }
+        else if (req.Method == "POST")
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await File.WriteAllBytesAsync(path, req.Body);
+            await WriteText(stream, 200, "ok");
+        }
+        else { await WriteText(stream, 400, "bad"); }
+    }
+
+    /// <summary>歌手图路径与 ArtistImageService.BuildPath 一致：{dataDir}/artists/{sha256(artist)[:16]}.jpg。</summary>
+    private string ArtistImagePath(string artist)
+        => Path.Combine(_dataDir, "artists",
+            Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(artist)))[..16] + ".jpg");
+
+    /// <summary>在已缓存的对端清单里找某 audioKey 的元数据（按 song 名匹配）。</summary>
+    private LanSongDto? FindRemoteMeta(string audioKey)
+    {
+        foreach (var m in _remoteManifests.Values)
+        {
+            var hit = m.Songs.FirstOrDefault(s => string.Equals(s.AudioKey, audioKey, StringComparison.Ordinal));
+            if (hit is not null) return hit;
+        }
+        return null;
+    }
+
+    /// <summary>把上传的歌登记进媒体库（FilePath={dataDir}/sync/{key}.{fmt}），GetByAudioKey 去重；用对端元数据填 Title/Artist/Album。</summary>
+    private void RegisterUploadedSong(string audioKey, string filePath, LanSongDto? meta)
+    {
+        if (_songs.GetByAudioKey(audioKey) is not null) return;
+        _songs.Upsert(new Song
+        {
+            FilePath = filePath,
+            AudioKey = audioKey,
+            Title = string.IsNullOrWhiteSpace(meta?.Title) ? audioKey : meta!.Title,
+            Artist = meta?.Artist ?? "",
+            Album = meta?.Album ?? "",
+            Format = string.IsNullOrWhiteSpace(meta?.Format) ? "audio" : meta!.Format,
+            SizeBytes = meta?.SizeBytes,
+            AddedAt = DateTime.UtcNow,
+            HasCover = false,
+            CoverSource = SongCoverSource.None
+        });
     }
 
     /// <summary>构建本机清单（含 audio_key 的歌曲、歌单、统计）。</summary>
@@ -247,7 +380,8 @@ public sealed class LanSyncServer : IDisposable
             manifest.Songs.Add(new LanSongDto
             {
                 AudioKey = s.AudioKey, Title = s.DisplayTitle, Artist = s.DisplayArtist,
-                Album = s.DisplayAlbum, SizeBytes = s.SizeBytes ?? 0
+                Album = s.DisplayAlbum, SizeBytes = s.SizeBytes ?? 0,
+                Format = s.Format, HasCover = s.HasCover, HasLyrics = _lyrics.Has(s.Id)
             });
         }
         foreach (var p in _playlists.All())
@@ -281,8 +415,9 @@ public sealed class LanSyncServer : IDisposable
             if (!localKeys.Contains(r.AudioKey)) result.MissingHere.Add(r.AudioKey);
         }
 
-        // 双向歌单：把手机的歌单按名称合并进 PC（audioKey 在本机存在的才映射）
+        // 双向歌单 + 歌曲元数据：手机的歌单按名称合并进 PC、同 audioKey 的歌用手机元数据覆盖（编辑后同步覆盖）
         PlaylistSync.Apply(remote, _playlists, _songs);
+        MetadataSync.Apply(remote, _songs);
 
         return result;
     }

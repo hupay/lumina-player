@@ -62,7 +62,11 @@ public sealed class MediaScanner(SongRepo songs, DirectoryRepo directories, ITag
         {
             foreach (var pair in existing)
             {
-                if (!seen.Contains(pair.Key))
+                var path = pair.Key;
+                // 只删"本文件夹下"且已不存在的歌；跳过 content://（Android 下载/SAF 歌，路径不在本文件夹，误删会让下载的歌"消失"）
+                if (path.StartsWith("content:", StringComparison.OrdinalIgnoreCase)) continue;
+                if (!IsUnderFolder(path, folderPath)) continue;
+                if (!seen.Contains(path))
                 {
                     songs.Delete(pair.Value.Id);
                 }
@@ -106,5 +110,15 @@ public sealed class MediaScanner(SongRepo songs, DirectoryRepo directories, ITag
                 yield return file;
             }
         }
+    }
+
+    /// <summary>判断文件路径是否位于某文件夹之下（供 removeMissing 限定作用域，Android content:// 另判）。</summary>
+    private static bool IsUnderFolder(string path, string folder)
+    {
+        if (string.IsNullOrEmpty(folder)) return false;
+        var basePath = folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var withSep = basePath + Path.DirectorySeparatorChar;
+        return path.StartsWith(withSep, StringComparison.OrdinalIgnoreCase)
+            || path.Equals(basePath, StringComparison.OrdinalIgnoreCase);
     }
 }

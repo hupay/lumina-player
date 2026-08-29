@@ -86,6 +86,47 @@ public class MediaScannerTests
     }
 
     [Fact]
+    public void Scan_removeMissing_does_not_delete_songs_outside_folder()
+    {
+        using var temp = new TempDb();
+        using var dir = new TempDir();
+        using var other = new TempDir();
+        var inFolder = Path.Combine(dir.Path, "a.mp3");
+        var outside = Path.Combine(other.Path, "b.mp3");
+        File.WriteAllText(inFolder, "x");
+        File.WriteAllText(outside, "x");
+        var repo = new SongRepo(temp.Db);
+        var scanner = new MediaScanner(repo, new DirectoryRepo(temp.Db), new FakeTagReader(), new SystemFileSystem());
+
+        scanner.ScanFolder(dir.Path);                  // 扫 dir（含 a.mp3）
+        scanner.ScanFolder(other.Path);                // 扫 other（含 b.mp3）
+        File.Delete(inFolder);                          // 删 dir 里的 a
+        scanner.ScanFolder(dir.Path, removeMissing: true); // 扫 dir 并移除缺失
+
+        // b.mp3 在 other 文件夹，不属本次扫描 → 不应被删；a.mp3 在 dir 且已删 → 应被删
+        var all = repo.All();
+        Assert.Single(all);
+        Assert.Equal(outside, all[0].FilePath);
+    }
+
+    [Fact]
+    public void Scan_removeMissing_does_not_delete_content_uri_songs()
+    {
+        using var temp = new TempDb();
+        using var dir = new TempDir(); // 空文件夹（无文件）
+        var repo = new SongRepo(temp.Db);
+        repo.Upsert(new Song { FilePath = "content://media/external/downloads/99", Title = "DL", AudioKey = "K", Format = "mp3" });
+        var scanner = new MediaScanner(repo, new DirectoryRepo(temp.Db), new FakeTagReader(), new SystemFileSystem());
+
+        scanner.ScanFolder(dir.Path, removeMissing: true);
+
+        // content:// 下载歌不属于任何扫描文件夹 → 不被误删；空文件夹扫描也不应删除它
+        var all = repo.All();
+        Assert.Single(all);
+        Assert.Equal("content://media/external/downloads/99", all[0].FilePath);
+    }
+
+    [Fact]
     public void Scan_uses_filename_as_title_when_tag_title_missing()
     {
         using var temp = new TempDb();
