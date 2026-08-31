@@ -237,6 +237,38 @@ public sealed class SongRepo(Database db)
         return removed;
     }
 
+    /// <summary>
+    /// 删除"文件读不到"的歌曲行（悬空引用：文件已删除/MediaStore 条目消失，播放必然失败），连同其歌单条目/历史/歌词一起清理。
+    /// <paramref name="fileExists"/>：给定路径判断文件可读（Android content:// 用 ContentResolver 打开流；默认 File.Exists）。返回删除数。
+    /// </summary>
+    public int DeleteUnreadableSongs(Func<string, bool>? fileExists = null)
+    {
+        var removed = 0;
+        using var conn = db.Open();
+        using var tx = conn.BeginTransaction();
+        foreach (var s in All())
+        {
+            bool readable;
+            try { readable = fileExists?.Invoke(s.FilePath) ?? File.Exists(s.FilePath); }
+            catch { readable = false; }
+            if (readable) continue;
+            foreach (var table in new[] { "playlist_items", "play_history", "lyrics" })
+            {
+                using var up = conn.CreateCommand();
+                up.CommandText = $"DELETE FROM {table} WHERE song_id=$id";
+                up.Parameters.AddWithValue("$id", s.Id);
+                up.ExecuteNonQuery();
+            }
+            using var del = conn.CreateCommand();
+            del.CommandText = "DELETE FROM songs WHERE id=$id";
+            del.Parameters.AddWithValue("$id", s.Id);
+            del.ExecuteNonQuery();
+            removed++;
+        }
+        tx.Commit();
+        return removed;
+    }
+
     /// <summary>任意歌单中引用的歌曲 id 集合（去重时优先保留这些记录）。</summary>
     private HashSet<long> PlaylistSongIds()
     {

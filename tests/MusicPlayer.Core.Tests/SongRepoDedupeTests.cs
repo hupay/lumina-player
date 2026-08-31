@@ -110,6 +110,40 @@ public class SongRepoDedupeTests
     }
 
     [Fact]
+    public void DeleteUnreadableSongs_removes_missing_files()
+    {
+        using var temp = new TempDb();
+        using var dir = new TempDir();
+        var songs = new SongRepo(temp.Db);
+        var f1 = Path.Combine(dir.Path, "a.mp3");
+        File.WriteAllText(f1, "x");
+        songs.Upsert(new Song { FilePath = f1, Title = "A", AudioKey = "c:A", Format = "mp3" });                    // 文件存在
+        songs.Upsert(new Song { FilePath = Path.Combine(dir.Path, "gone.mp3"), Title = "B", AudioKey = "c:B", Format = "mp3" }); // 文件不存在
+
+        var removed = songs.DeleteUnreadableSongs();
+
+        Assert.Equal(1, removed);
+        var left = songs.All();
+        Assert.Single(left);
+        Assert.Equal("A", left[0].Title); // 保留文件存在的
+    }
+
+    [Fact]
+    public void DeleteUnreadableSongs_uses_provided_fileExists()
+    {
+        using var temp = new TempDb();
+        var songs = new SongRepo(temp.Db);
+        songs.Upsert(new Song { FilePath = "content://media/external/downloads/1", Title = "A", AudioKey = "c:A", Format = "mp3" });
+        songs.Upsert(new Song { FilePath = "content://media/external/downloads/2", Title = "B", AudioKey = "c:B", Format = "mp3" });
+
+        Assert.Equal(0, songs.DeleteUnreadableSongs(fileExists: _ => true)); // 自定义判定全部可读 → 不删
+        Assert.Equal(2, songs.All().Count);
+
+        Assert.Equal(2, songs.DeleteUnreadableSongs()); // 默认 File.Exists 对 content:// 判不可读 → 全删
+        Assert.Empty(songs.All());
+    }
+
+    [Fact]
     public void DedupeByContentKey_reports_progress()
     {
         using var temp = new TempDb();

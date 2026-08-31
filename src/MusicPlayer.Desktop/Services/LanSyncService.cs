@@ -41,9 +41,13 @@ public sealed class LanSyncService : ILanSync
     /// <summary>统计媒体库按内容 hash 的重复记录数（dry-run）。</summary>
     public int CountDuplicateRecords() => _songs.CountContentDuplicates(contentHasher: null);
 
-    /// <summary>按内容 hash 清理媒体库重复记录（同内容只留 1 条，转移引用），返回删除的记录数。</summary>
+    /// <summary>清理媒体库：按内容 hash 去重（同内容只留 1 条，转移引用）+ 删除文件读不到的悬空记录，返回删除的记录总数。</summary>
     public int CleanupDuplicateRecords(Action<int, int>? progress = null)
-        => _songs.DedupeByContentKey(contentHasher: null, progress: (c, t) => { Progress?.Invoke("清理", c, t); progress?.Invoke(c, t); });
+    {
+        var removed = _songs.DedupeByContentKey(contentHasher: null, progress: (c, t) => { Progress?.Invoke("清理", c, t); progress?.Invoke(c, t); });
+        var orphans = _songs.DeleteUnreadableSongs(fileExists: null); // PC 默认 File.Exists 判断
+        return removed + orphans;
+    }
 
     /// <summary>扫描 {dataDir}/sync 里内容相同的重复文件，返回待删文件名（每组保留最短名）。</summary>
     public IReadOnlyList<string> ScanSyncDuplicates()

@@ -490,20 +490,38 @@ public sealed class AndroidLanSync : ILanSync
         global::Android.Util.Log.Info("MusicPlayerSync", "cleanup-start");
         try
         {
+            // 1) 按内容 hash 去重（同内容只留 1 条，优先保留歌单引用的）
             var result = _songs.DedupeByContentKey(HashContentUri, progress: (c, t) =>
             {
                 if (c % 25 == 0 || c == t) global::Android.Util.Log.Info("MusicPlayerSync", $"cleanup {c}/{t}");
                 ReportProgress("清理", c, t);
                 progress?.Invoke(c, t);
             });
-            global::Android.Util.Log.Info("MusicPlayerSync", $"cleanup-done removed={result} hashFail={_hashFailCount}");
-            return result;
+            // 2) 删除"文件读不到"的悬空记录（MediaStore 条目消失/路径失效），连同其歌单/历史/歌词引用
+            var orphans = _songs.DeleteUnreadableSongs(FileReadable);
+            global::Android.Util.Log.Info("MusicPlayerSync", $"cleanup-done dedup={result} orphans={orphans} hashFail={_hashFailCount}");
+            return result + orphans;
         }
         catch (Exception ex)
         {
             global::Android.Util.Log.Error("MusicPlayerSync", $"cleanup-exception {ex.GetType().Name}: {ex.Message}");
             throw; // 由 UI 捕获显示失败原因
         }
+    }
+
+    /// <summary>路径对应文件是否可读（content:// 尝试打开流，普通路径 File.Exists），供清理悬空记录用。</summary>
+    private bool FileReadable(string path)
+    {
+        try
+        {
+            if (path.StartsWith("content:", StringComparison.OrdinalIgnoreCase))
+            {
+                using var input = _context.ContentResolver!.OpenInputStream(global::Android.Net.Uri.Parse(path)!);
+                return input is not null;
+            }
+            return System.IO.File.Exists(path);
+        }
+        catch { return false; }
     }
 
     /// <summary>hash 失败/超时计数（诊断：看清理有多少文件算不出内容 hash → 无法归组去重）。</summary>

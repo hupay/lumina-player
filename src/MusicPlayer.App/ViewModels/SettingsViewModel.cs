@@ -644,7 +644,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             var names = await Task.Run(() => _services.Lan.ScanSyncDuplicates());
             var okFiles = names.Count > 0 && await Task.Run(() => _services.Lan.DeleteSyncDuplicates(names));
             CleanStatus = removed > 0
-                ? $"已清理：媒体库 {removed} 条重复记录" + (okFiles ? $"，下载目录 {names.Count} 个重复文件" : "")
+                ? $"已清理：媒体库 {removed} 条重复/悬空记录" + (okFiles ? $"，下载目录 {names.Count} 个重复文件" : "")
                 : okFiles ? $"已删除 {names.Count} 个重复文件" : "未发现可清理的重复";
             _library.Reload(); // 记录已删，刷新媒体库
         }
