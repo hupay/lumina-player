@@ -587,12 +587,12 @@ public sealed class AndroidLanSync : ILanSync
             var resolver = _context.ContentResolver!;
             var uri = global::Android.Provider.MediaStore.Downloads.ExternalContentUri;
             // 在库歌曲引用的 content:// URI（不删被引用的文件）
-            var allRefs = _songs.All()
-                .Where(s => s.FilePath.StartsWith("content:", StringComparison.OrdinalIgnoreCase))
-                .ToList();
-            global::Android.Util.Log.Info("MusicPlayerSync",
-                "scan dbRefs-sample " + string.Join(" | ", allRefs.Take(5).Select(s => s.FilePath)));
-            var referenced = allRefs.Select(s => s.FilePath).ToHashSet(StringComparer.Ordinal);
+            // 被在库引用的**内容 hash**（AudioKey c: 前缀 = 内容 hash）：关联文件不依赖 URI/id
+            // （MediaStore 重建/清理后 downloads id 可能失效，URI 精确匹配会误判未引用 → 误删被引用文件）
+            var referencedKeys = _songs.All()
+                .Where(s => s.AudioKey.StartsWith("c:", StringComparison.Ordinal))
+                .Select(s => s.AudioKey)
+                .ToHashSet(StringComparer.Ordinal);
 
             var projection = new string[] { global::Android.Provider.IBaseColumns.Id, global::Android.Provider.MediaStore.IMediaColumns.DisplayName };
             var selection = global::Android.Provider.MediaStore.IMediaColumns.RelativePath + "=?";
@@ -610,12 +610,12 @@ public sealed class AndroidLanSync : ILanSync
                 if (name.Length == 0) continue;
                 var fileUri = global::Android.Content.ContentUris.WithAppendedId(uri, id).ToString() ?? "";
                 // 流式计算内容 hash（单文件超时防卡），不再全量读入内存
-                var sha = HashContentStream(fileUri, TimeSpan.FromSeconds(15));
-                if (string.IsNullOrEmpty(sha)) continue;
-                items.Add((name, sha, referenced.Contains(fileUri)));
+                var sha = HashContentStream(fileUri, TimeSpan.FromSeconds(15)) ?? "";
+                if (sha.Length == 0) continue;
+                items.Add((name, sha, referencedKeys.Contains(sha)));
             }
             global::Android.Util.Log.Info("MusicPlayerSync",
-                $"scan items={items.Count} referenced={items.Count(x => x.Referenced)} dbRefs={referenced.Count}");
+                $"scan items={items.Count} referenced={items.Count(x => x.Referenced)} refKeys={referencedKeys.Count}");
             if (items.Count == 0) return [];
 
             var toDelete = new List<string>();
