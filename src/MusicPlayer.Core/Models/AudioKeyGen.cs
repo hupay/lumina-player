@@ -13,6 +13,19 @@ public static class AudioKeyGen
     public static string FromContent(byte[] content)
         => "c:" + Convert.ToHexString(SHA256.HashData(content));
 
+    /// <summary>流式计算内容 hash（c: + SHA-256），大文件不整块载入内存（清理重复/扫描大量大音频时避免内存/GC 压力）。</summary>
+    public static string FromStream(Stream stream)
+    {
+        using var hash = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+        var buf = new byte[64 * 1024];
+        int read;
+        while ((read = stream.Read(buf, 0, buf.Length)) > 0)
+        {
+            hash.AppendData(buf, 0, read);
+        }
+        return "c:" + Convert.ToHexString(hash.GetHashAndReset());
+    }
+
     /// <summary>旧版（path+size+mtime）key：仅用于识别/回退旧数据，新的走 <see cref="FromContent"/>。</summary>
     public static string Compute(string path, long size, DateTime modifiedUtc)
     {

@@ -123,8 +123,8 @@ public class SongRepoDedupeTests
         songs.DedupeByContentKey(progress: (c, t) => { last = (c, t); calls++; });
 
         Assert.True(calls >= 1);
-        Assert.Equal(2, last.t); // 3 行按内容 hash 分 2 组 → 总组数 2
-        Assert.Equal(2, last.c); // 结束时报 (total, total)
+        Assert.Equal(3, last.t); // 3 行 → 文件粒度总数 3
+        Assert.Equal(3, last.c); // 结束时报 (total, total)
     }
 
     [Fact]

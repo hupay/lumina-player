@@ -487,7 +487,7 @@ public sealed class AndroidLanSync : ILanSync
     public int CleanupDuplicateRecords(Action<int, int>? progress = null)
         => _songs.DedupeByContentKey(HashContentUri, progress: (c, t) => { ReportProgress("清理", c, t); progress?.Invoke(c, t); });
 
-    /// <summary>文件可读则返回内容 hash（content:// 经 ContentResolver 读字节），不可读返回 null。</summary>
+    /// <summary>文件可读则返回内容 hash（流式计算；content:// 经 ContentResolver 读流，单文件超时防卡），不可读返回 null。</summary>
     private string? HashContentUri(string path)
     {
         try
@@ -495,12 +495,35 @@ public sealed class AndroidLanSync : ILanSync
             if (string.IsNullOrEmpty(path)) return null;
             if (path.StartsWith("content:", StringComparison.OrdinalIgnoreCase))
             {
-                var bytes = ReadContentBytes(path);
-                return bytes.Length > 0 ? AudioKeyGen.FromContent(bytes) : null;
+                return HashContentStream(path, TimeSpan.FromSeconds(15));
             }
-            return System.IO.File.Exists(path) ? AudioKeyGen.FromContent(System.IO.File.ReadAllBytes(path)) : null;
+            return HashFileStream(path);
         }
         catch { return null; }
+    }
+
+    /// <summary>content:// 流式计算内容 hash；单文件读取超时（某些 MediaStore 流无响应）则跳过，避免整体清理卡死。</summary>
+    private string? HashContentStream(string contentUri, TimeSpan timeout)
+    {
+        var t = Task.Run(() =>
+        {
+            try
+            {
+                using var input = _context.ContentResolver!.OpenInputStream(global::Android.Net.Uri.Parse(contentUri)!)!;
+                return AudioKeyGen.FromStream(input);
+            }
+            catch { return null; }
+        });
+        // 超时即放弃等待（该任务留在后台直到结束，不再阻塞清理）
+        return Task.WhenAny(t, Task.Delay(timeout)).GetAwaiter().GetResult() == t ? t.Result : null;
+    }
+
+    /// <summary>普通文件流式计算内容 hash。</summary>
+    private static string? HashFileStream(string path)
+    {
+        if (!System.IO.File.Exists(path)) return null;
+        using var s = System.IO.File.OpenRead(path);
+        return AudioKeyGen.FromStream(s);
     }
 
     /// <summary>手动扫描 Download/MusicPlayer 的重复文件（按内容 hash）：
@@ -527,10 +550,11 @@ public sealed class AndroidLanSync : ILanSync
                 var id = cursor.GetLong(0);
                 var name = cursor.IsNull(1) ? "" : cursor.GetString(1)!;
                 if (name.Length == 0) continue;
-                var bytes = ReadContentFromUri(uri, id);
-                if (bytes.Length == 0) continue;
                 var fileUri = global::Android.Content.ContentUris.WithAppendedId(uri, id).ToString() ?? "";
-                items.Add((name, LanSyncProtocol.Sha256Hex(bytes), referenced.Contains(fileUri)));
+                // 流式计算内容 hash（单文件超时防卡），不再全量读入内存
+                var sha = HashContentStream(fileUri, TimeSpan.FromSeconds(15));
+                if (string.IsNullOrEmpty(sha)) continue;
+                items.Add((name, sha, referenced.Contains(fileUri)));
             }
             if (items.Count == 0) return [];
 

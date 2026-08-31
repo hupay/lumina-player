@@ -204,19 +204,17 @@ public sealed class SongRepo(Database db)
     {
         // 以"内容 hash"为归并键：c: 前缀直接用其 key；旧格式 key（未迁移）的文件若可读则重算内容 hash 并入同组，
         // 这样"已迁移的 c: 拷贝"与"旧 key 的同内容拷贝"会被归到一起删成一份。
-        var byHash = GroupByContentHash(contentHasher);
+        // 进度为**文件粒度**（逐行报告"已处理 x/总数"），大文件 hash 是耗时点，卡在哪能看到停在哪个数。
+        var byHash = GroupByContentHash(contentHasher, progress);
 
         // 保留优先级：**歌单中引用的记录优先**（删非歌单的，避免歌单悬空）> 非 sync 路径 > 路径短 > id
         var inPlaylist = PlaylistSongIds();
 
         int removed = 0;
-        var total = byHash.Count;
-        var done = 0;
         using var conn = db.Open();
         using var tx = conn.BeginTransaction();
         foreach (var g in byHash.Values)
         {
-            progress?.Invoke(done++, total); // 处理进度（先报当前，再处理该组）
             if (g.Count <= 1) continue;
             var ordered = g
                 .OrderBy(s => inPlaylist.Contains(s.Id) ? 0 : 1)
@@ -236,7 +234,6 @@ public sealed class SongRepo(Database db)
             }
         }
         tx.Commit();
-        progress?.Invoke(total, total); // 完成
         return removed;
     }
 
@@ -253,17 +250,20 @@ public sealed class SongRepo(Database db)
     }
 
     /// <summary>按内容 hash 统计重复记录数（dry-run，不修改），供"清理重复"预览。</summary>
-    public int CountContentDuplicates(Func<string, string?>? contentHasher = null)
+    public int CountContentDuplicates(Func<string, string?>? contentHasher = null, Action<int, int>? progress = null)
     {
-        var byHash = GroupByContentHash(contentHasher);
+        var byHash = GroupByContentHash(contentHasher, progress);
         return byHash.Values.Sum(g => Math.Max(0, g.Count - 1));
     }
 
-    /// <summary>按内容 hash 分组：c: 前缀直接用其 key；否则经 contentHasher 或读文件重算；读不到各自独立。</summary>
-    private Dictionary<string, List<Song>> GroupByContentHash(Func<string, string?>? contentHasher)
+    /// <summary>按内容 hash 分组：c: 前缀直接用其 key；否则经 contentHasher 或读文件重算；读不到各自独立。逐行报文件粒度进度。</summary>
+    private Dictionary<string, List<Song>> GroupByContentHash(Func<string, string?>? contentHasher, Action<int, int>? progress = null)
     {
+        var all = All();
         var byHash = new Dictionary<string, List<Song>>(StringComparer.Ordinal);
-        foreach (var s in All())
+        var total = all.Count;
+        var processed = 0;
+        foreach (var s in all)
         {
             var key = s.AudioKey.StartsWith("c:", StringComparison.Ordinal)
                 ? s.AudioKey
@@ -271,17 +271,19 @@ public sealed class SongRepo(Database db)
             if (key is null) key = "legacy:" + s.Id; // 读不到内容（content:// / 文件缺失）各自独立
             if (!byHash.TryGetValue(key, out var list)) byHash[key] = list = new List<Song>();
             list.Add(s);
+            progress?.Invoke(++processed, total);
         }
         return byHash;
     }
 
-    /// <summary>文件可读则返回内容 hash（c: 前缀），不可读（content:// / 缺失）返回 null。</summary>
+    /// <summary>文件可读则返回内容 hash（c: 前缀，流式计算，大文件不全量入内存），不可读返回 null。</summary>
     private static string? TryContentHash(string path)
     {
         try
         {
             if (string.IsNullOrEmpty(path) || !File.Exists(path)) return null;
-            return AudioKeyGen.FromContent(File.ReadAllBytes(path));
+            using var s = File.OpenRead(path);
+            return AudioKeyGen.FromStream(s);
         }
         catch { return null; }
     }
