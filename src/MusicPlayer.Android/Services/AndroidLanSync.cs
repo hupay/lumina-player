@@ -488,14 +488,22 @@ public sealed class AndroidLanSync : ILanSync
     {
         _hashFailCount = 0;
         global::Android.Util.Log.Info("MusicPlayerSync", "cleanup-start");
-        var result = _songs.DedupeByContentKey(HashContentUri, progress: (c, t) =>
+        try
         {
-            if (c % 25 == 0 || c == t) global::Android.Util.Log.Info("MusicPlayerSync", $"cleanup {c}/{t}");
-            ReportProgress("清理", c, t);
-            progress?.Invoke(c, t);
-        });
-        global::Android.Util.Log.Info("MusicPlayerSync", $"cleanup-done removed={result} hashFail={_hashFailCount}");
-        return result;
+            var result = _songs.DedupeByContentKey(HashContentUri, progress: (c, t) =>
+            {
+                if (c % 25 == 0 || c == t) global::Android.Util.Log.Info("MusicPlayerSync", $"cleanup {c}/{t}");
+                ReportProgress("清理", c, t);
+                progress?.Invoke(c, t);
+            });
+            global::Android.Util.Log.Info("MusicPlayerSync", $"cleanup-done removed={result} hashFail={_hashFailCount}");
+            return result;
+        }
+        catch (Exception ex)
+        {
+            global::Android.Util.Log.Error("MusicPlayerSync", $"cleanup-exception {ex.GetType().Name}: {ex.Message}");
+            throw; // 由 UI 捕获显示失败原因
+        }
     }
 
     /// <summary>hash 失败/超时计数（诊断：看清理有多少文件算不出内容 hash → 无法归组去重）。</summary>

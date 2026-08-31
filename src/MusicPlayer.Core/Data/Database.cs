@@ -30,7 +30,8 @@ public sealed class Database
         connection.Open();
         using (var pragma = connection.CreateCommand())
         {
-            pragma.CommandText = "PRAGMA foreign_keys = ON;";
+            // busy_timeout：后台扫描/统计等并发写库时，写事务等待而非立即 "database is locked" 失败（清理去重尤其需要）
+            pragma.CommandText = "PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 30000;";
             pragma.ExecuteNonQuery();
         }
         return connection;
