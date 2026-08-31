@@ -595,7 +595,11 @@ public sealed class AndroidLanSync : ILanSync
             var projection = new string[] { global::Android.Provider.IBaseColumns.Id, global::Android.Provider.MediaStore.IMediaColumns.DisplayName };
             var selection = global::Android.Provider.MediaStore.IMediaColumns.RelativePath + "=?";
             using var cursor = resolver.Query(uri, projection, selection, new string[] { "Download/MusicPlayer/" }, null);
-            if (cursor is null) return [];
+            if (cursor is null)
+            {
+                global::Android.Util.Log.Info("MusicPlayerSync", "scan cursor-null");
+                return [];
+            }
             var items = new List<(string Name, string Sha, bool Referenced)>();
             while (cursor.MoveToNext())
             {
@@ -608,14 +612,16 @@ public sealed class AndroidLanSync : ILanSync
                 if (string.IsNullOrEmpty(sha)) continue;
                 items.Add((name, sha, referenced.Contains(fileUri)));
             }
+            global::Android.Util.Log.Info("MusicPlayerSync",
+                $"scan items={items.Count} referenced={items.Count(x => x.Referenced)} dbRefs={referenced.Count}");
             if (items.Count == 0) return [];
 
             var toDelete = new List<string>();
             foreach (var g in items.GroupBy(x => x.Sha))
             {
                 if (g.Count() <= 1) continue;
-                var referenced = g.Where(x => x.Referenced).ToList();
-                if (referenced.Count > 0)
+                var refd = g.Where(x => x.Referenced).ToList();
+                if (refd.Count > 0)
                 {
                     // 有被在库引用的文件 → 删**所有**未被引用的重复文件（保留被引用的；原逻辑把唯一未引用当 keep 漏删）
                     toDelete.AddRange(g.Where(x => !x.Referenced).Select(x => x.Name));
@@ -627,9 +633,14 @@ public sealed class AndroidLanSync : ILanSync
                     toDelete.AddRange(g.Where(x => x.Name != keep.Name).Select(x => x.Name));
                 }
             }
+            global::Android.Util.Log.Info("MusicPlayerSync", $"scan toDelete={toDelete.Count} [{string.Join(",", toDelete.Take(8))}]");
             return toDelete;
         }
-        catch { return []; }
+        catch (Exception ex)
+        {
+            global::Android.Util.Log.Error("MusicPlayerSync", $"scan-exception {ex.GetType().Name}: {ex.Message}");
+            return [];
+        }
     }
 
     /// <summary>按文件名删除 Download/MusicPlayer 里的重复文件，返回是否删了至少一个。</summary>
