@@ -587,10 +587,12 @@ public sealed class AndroidLanSync : ILanSync
             var resolver = _context.ContentResolver!;
             var uri = global::Android.Provider.MediaStore.Downloads.ExternalContentUri;
             // 在库歌曲引用的 content:// URI（不删被引用的文件）
-            var referenced = _songs.All()
+            var allRefs = _songs.All()
                 .Where(s => s.FilePath.StartsWith("content:", StringComparison.OrdinalIgnoreCase))
-                .Select(s => s.FilePath)
-                .ToHashSet(StringComparer.Ordinal);
+                .ToList();
+            global::Android.Util.Log.Info("MusicPlayerSync",
+                "scan dbRefs-sample " + string.Join(" | ", allRefs.Take(5).Select(s => s.FilePath)));
+            var referenced = allRefs.Select(s => s.FilePath).ToHashSet(StringComparer.Ordinal);
 
             var projection = new string[] { global::Android.Provider.IBaseColumns.Id, global::Android.Provider.MediaStore.IMediaColumns.DisplayName };
             var selection = global::Android.Provider.MediaStore.IMediaColumns.RelativePath + "=?";
@@ -656,12 +658,24 @@ public sealed class AndroidLanSync : ILanSync
                 var projection = new string[] { global::Android.Provider.BaseColumns.Id };
                 var selection = global::Android.Provider.MediaStore.IMediaColumns.RelativePath + "=? AND " + global::Android.Provider.MediaStore.IMediaColumns.DisplayName + "=?";
                 using var cursor = resolver.Query(uri, projection, selection, new string[] { "Download/MusicPlayer/", name }, null);
-                if (cursor is null || !cursor.MoveToNext()) continue;
-                try { resolver.Delete(global::Android.Content.ContentUris.WithAppendedId(uri, cursor.GetLong(0)), null, null); n++; } catch { }
+                var found = cursor is not null && cursor.MoveToNext();
+                global::Android.Util.Log.Info("MusicPlayerSync", $"delete {name} found={found}");
+                if (!found) { try { cursor?.Close(); } catch { } continue; }
+                try
+                {
+                    resolver.Delete(global::Android.Content.ContentUris.WithAppendedId(uri, cursor.GetLong(0)), null, null);
+                    n++;
+                }
+                catch (Exception ex) { global::Android.Util.Log.Error("MusicPlayerSync", $"delete-fail {name} :: {ex.GetType().Name}:{ex.Message}"); }
             }
+            global::Android.Util.Log.Info("MusicPlayerSync", $"delete-done n={n}");
             return n > 0;
         }
-        catch { return false; }
+        catch (Exception ex)
+        {
+            global::Android.Util.Log.Error("MusicPlayerSync", $"delete-exception {ex.GetType().Name}: {ex.Message}");
+            return false;
+        }
     }
 
     /// <summary>读 MediaStore URI 指定项的全部字节。</summary>
