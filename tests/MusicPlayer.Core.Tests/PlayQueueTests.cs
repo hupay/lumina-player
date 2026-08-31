@@ -119,4 +119,82 @@ public class PlayQueueTests
         q.CycleRepeat();
         Assert.Equal(RepeatMode.Off, q.RepeatMode);
     }
+
+    // ============ 队列面板 API（OrderedSongs / CurrentOrderIndex / MoveInOrder） ============
+
+    [Fact]
+    public void OrderedSongs_returns_songs_in_play_order()
+    {
+        var q = new PlayQueue();
+        q.SetSongs(Songs(1, 2, 3), 1);
+
+        Assert.Equal(new[] { 2L, 1L, 3L }, q.OrderedSongs.Select(s => s.Id));
+    }
+
+    [Fact]
+    public void OrderedSongs_reflects_shuffle_order_without_duplicates()
+    {
+        var q = new PlayQueue(new Random(7));
+        q.SetShuffle(true);
+        q.SetSongs(Songs(1, 2, 3, 4, 5));
+
+        var ordered = q.OrderedSongs.Select(s => s.Id).ToList();
+        Assert.Equal(5, ordered.Count);
+        Assert.Equal(5, ordered.Distinct().Count());   // 随机顺序不重复
+        Assert.Equal(q.Current!.Id, ordered[0]);       // 当前歌始终在播放顺序首位
+        Assert.Equal(0, q.CurrentOrderIndex);
+    }
+
+    [Fact]
+    public void CurrentOrderIndex_tracks_current_position()
+    {
+        var q = new PlayQueue();
+        q.SetSongs(Songs(1, 2, 3), 0);
+
+        Assert.Equal(0, q.CurrentOrderIndex);
+        q.MoveNext();
+        Assert.Equal(1, q.CurrentOrderIndex);
+        q.MoveNext();
+        Assert.Equal(2, q.CurrentOrderIndex);
+    }
+
+    [Fact]
+    public void MoveInOrder_swaps_adjacent_items()
+    {
+        var q = new PlayQueue();
+        q.SetSongs(Songs(1, 2, 3, 4), 0); // order [1,2,3,4]
+
+        q.MoveInOrder(0, 1); // 1 下移 → [2,1,3,4]
+        Assert.Equal(new[] { 2L, 1L, 3L, 4L }, q.OrderedSongs.Select(s => s.Id));
+
+        q.MoveInOrder(2, -1); // 位置 2 的 3 上移 → [2,3,1,4]
+        Assert.Equal(new[] { 2L, 3L, 1L, 4L }, q.OrderedSongs.Select(s => s.Id));
+    }
+
+    [Fact]
+    public void MoveInOrder_boundaries_are_noops()
+    {
+        var q = new PlayQueue();
+        q.SetSongs(Songs(1, 2, 3), 0);
+
+        q.MoveInOrder(0, -1); // 首位不能上移
+        q.MoveInOrder(2, 1);  // 末位不能下移
+        q.MoveInOrder(-1, 0);
+        q.MoveInOrder(99, 0);
+
+        Assert.Equal(new[] { 1L, 2L, 3L }, q.OrderedSongs.Select(s => s.Id));
+    }
+
+    [Fact]
+    public void MoveInOrder_moving_current_updates_position()
+    {
+        var q = new PlayQueue();
+        q.SetSongs(Songs(1, 2, 3), 0); // 当前 1，order [1,2,3]，pos 0
+
+        q.MoveInOrder(0, 1); // 当前项下移 → [2,1,3]，pos 1
+
+        Assert.Equal(1L, q.Current!.Id);         // 仍是同一首歌
+        Assert.Equal(1, q.CurrentOrderIndex);    // 但位置已移动
+        Assert.Equal(new[] { 2L, 1L, 3L }, q.OrderedSongs.Select(s => s.Id));
+    }
 }

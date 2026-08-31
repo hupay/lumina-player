@@ -180,4 +180,68 @@ public class PlayerControllerTests
 
         Assert.Equal(PlayerState.Paused, c.State);
     }
+
+    // ============ 播放队列面板操作 ============
+
+    [Fact]
+    public async Task PlayAtOrderAsync_jumps_to_order_index()
+    {
+        var fake = new FakeAudioPlayer();
+        await using var c = new PlayerController(fake);
+        await c.PlaySongsAsync(Songs(1, 2, 3), 0); // order [1,2,3]
+
+        await c.PlayAtOrderAsync(2);
+
+        Assert.Equal(3L, c.CurrentSong!.Id);
+        Assert.Equal(PlayerState.Playing, c.State);
+    }
+
+    [Fact]
+    public async Task MoveQueueItem_changes_order_and_raises_QueueChanged()
+    {
+        var fake = new FakeAudioPlayer();
+        await using var c = new PlayerController(fake);
+        await c.PlaySongsAsync(Songs(1, 2, 3), 0);
+
+        var changed = 0;
+        c.QueueChanged += (_, _) => changed++;
+
+        c.MoveQueueItem(2, -1); // 3 上移
+
+        Assert.Equal(1, changed);
+        Assert.Equal(new[] { 1L, 3L, 2L }, c.Queue.OrderedSongs.Select(s => s.Id));
+        Assert.Equal(1L, c.CurrentSong!.Id); // 未移除当前，继续播放当前
+    }
+
+    [Fact]
+    public async Task RemoveQueueItem_non_current_keeps_playing()
+    {
+        var fake = new FakeAudioPlayer();
+        await using var c = new PlayerController(fake);
+        await c.PlaySongsAsync(Songs(1, 2, 3), 0);
+
+        var changed = 0;
+        c.QueueChanged += (_, _) => changed++;
+
+        c.RemoveQueueItem(2); // 移除 3
+
+        Assert.Equal(1, changed);
+        Assert.Equal(1L, c.CurrentSong!.Id);
+        Assert.Equal(PlayerState.Playing, c.State);
+        Assert.Equal(2, c.Queue.Count);
+    }
+
+    [Fact]
+    public async Task RemoveQueueItem_current_reloads_next()
+    {
+        var fake = new FakeAudioPlayer();
+        await using var c = new PlayerController(fake);
+        await c.PlaySongsAsync(Songs(1, 2, 3), 0); // 当前 1
+
+        c.RemoveQueueItem(0); // 移除当前 1
+
+        Assert.Equal(2L, c.CurrentSong!.Id);     // 重载到队列首项 2
+        Assert.Equal(PlayerState.Playing, c.State);
+        Assert.Equal(2, c.Queue.Count);
+    }
 }

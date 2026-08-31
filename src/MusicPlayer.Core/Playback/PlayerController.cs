@@ -43,6 +43,8 @@ public sealed class PlayerController : IAsyncDisposable
     public event EventHandler<PlaybackStateChangedEventArgs>? StateChanged;
     public event EventHandler<PositionChangedEventArgs>? PositionChanged;
     public event EventHandler<Dsp.SpectrumUpdatedEventArgs>? SpectrumUpdated;
+    /// <summary>队列结构变化（移动/移除等），供队列面板刷新。</summary>
+    public event EventHandler? QueueChanged;
 
     public async Task PlaySongsAsync(IReadOnlyList<Song> songs, int startIndex, string? queueTitle = null, bool autoPlay = true)
     {
@@ -128,6 +130,35 @@ public sealed class PlayerController : IAsyncDisposable
     {
         Queue.CycleRepeat();
         CurrentSongChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>跳到播放顺序中的指定项播放。</summary>
+    public async Task PlayAtOrderAsync(int orderIndex)
+    {
+        var ordered = Queue.OrderedSongs;
+        if (orderIndex < 0 || orderIndex >= ordered.Count) return;
+        await PlaySongAsync(ordered[orderIndex]);
+    }
+
+    /// <summary>队列项上移/下移（delta = ±1）。</summary>
+    public void MoveQueueItem(int orderIndex, int delta)
+    {
+        Queue.MoveInOrder(orderIndex, delta);
+        QueueChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>从队列移除一项；若移除的是当前曲则重载队列首项（自然继续播下一首）。</summary>
+    public void RemoveQueueItem(int orderIndex)
+    {
+        var ordered = Queue.OrderedSongs;
+        if (orderIndex < 0 || orderIndex >= ordered.Count) return;
+        var wasCurrent = orderIndex == Queue.CurrentOrderIndex;
+        Queue.RemoveSong(ordered[orderIndex].Id);
+        QueueChanged?.Invoke(this, EventArgs.Empty);
+        if (wasCurrent)
+        {
+            _ = LoadAndPlayAsync(Queue.Current, autoPlay: State == PlayerState.Playing);
+        }
     }
 
     /// <summary>设置均衡器增益：记忆当前值，并在每次加载新歌后重新套用。</summary>

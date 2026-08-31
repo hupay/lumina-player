@@ -93,7 +93,7 @@ public sealed partial class StatsViewModel : ObservableObject
 
         if (FirstLaunchText.Length == 0 && _services.StatsQuery.FirstLaunch() is { } fl)
         {
-            FirstLaunchText = $"{fl.ToLocalTime():yyyy-MM-dd HH:mm:ss} 我们的缘分开始了";
+            FirstLaunchText = $"首次使用：{fl.ToLocalTime():yyyy-MM-dd HH:mm:ss}";
             OnPropertyChanged(nameof(FirstLaunchText));
             _minMonth = new DateTime(fl.ToLocalTime().Year, fl.ToLocalTime().Month, 1);
         }

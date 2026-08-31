@@ -29,7 +29,7 @@ public partial class LibraryView : UserControl
     {
         if (sender is Button { DataContext: AlbumItem album })
         {
-            (DataContext as LibraryViewModel)?.PlayAlbum(album);
+            (DataContext as LibraryViewModel)?.OpenAlbumDetail(album);
         }
     }
 
@@ -37,8 +37,20 @@ public partial class LibraryView : UserControl
     {
         if (sender is Button { DataContext: ArtistItem artist })
         {
-            (DataContext as LibraryViewModel)?.PlayArtist(artist);
+            (DataContext as LibraryViewModel)?.OpenArtistDetail(artist);
         }
+    }
+
+    // ============ 专辑/歌手详情页歌曲列表 ============
+    private void OnDetailSongDoubleTapped(object? sender, TappedEventArgs e)
+        => (DataContext as LibraryViewModel)?.PlayDetailFromIndex((sender as ListBox)?.SelectedIndex ?? -1);
+
+    /// <summary>移动端单击详情歌曲行播放（点击复选框只选中，不播放）。</summary>
+    private void OnDetailSongTapped(object? sender, TappedEventArgs e)
+    {
+        if (!AppType.IsMobile) return;
+        if (e.Source is CheckBox) return;
+        (DataContext as LibraryViewModel)?.PlayDetailFromIndex((sender as ListBox)?.SelectedIndex ?? -1);
     }
 
     private void OnRenameMenuClick(object? sender, RoutedEventArgs e)

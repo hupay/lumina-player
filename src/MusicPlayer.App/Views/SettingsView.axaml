@@ -30,15 +30,24 @@
                     <Grid ColumnDefinitions="*,Auto" Margin="0,2">
                       <TextBlock Text="{Binding}" FontSize="12" Foreground="{DynamicResource MutedBrush}"
                                  VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                      <Button Content="✕" FontSize="11" Padding="8,3" Margin="8,0,0,0"
+                      <Button Padding="8,3" Margin="8,0,0,0"
                               Command="{Binding #Root.DataContext.RemoveFolderCommand}"
-                              CommandParameter="{Binding}" />
+                              CommandParameter="{Binding}">
+                        <Path Data="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12Z"
+                              Fill="{DynamicResource MutedBrush}" Stretch="Uniform" Width="12" Height="12" />
+                      </Button>
                     </Grid>
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
               <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,4,0,0">
-                <Button Theme="{StaticResource ChampagneButton}" Content="添加目录" Command="{Binding AddFolderCommand}" />
+                <Button Theme="{StaticResource ChampagneButton}" Command="{Binding AddFolderCommand}"
+                        IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock Text="添加目录" IsVisible="{Binding IsBusy, Converter={StaticResource InverseBool}}" />
+                    <TextBlock Text="正在扫描…" IsVisible="{Binding IsBusy}" />
+                  </StackPanel>
+                </Button>
               </StackPanel>
               <StackPanel Orientation="Horizontal" Spacing="10">
                 <Button Content="打开数据目录" Padding="10,5" Command="{Binding OpenDataFolderCommand}" />
@@ -68,6 +77,14 @@
             <StackPanel Spacing="12">
               <TextBlock Text="均衡器" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource CreamBrush}" />
               <TextBlock Text="5 段峰形均衡器，范围 -12 ~ +12 dB。" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
+              <ComboBox ItemsSource="{Binding EqPresets}" SelectedIndex="{Binding SelectedEqPreset}"
+                        PlaceholderText="选择预设" FontSize="12" MaxWidth="220" HorizontalAlignment="Left">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate>
+                    <TextBlock Text="{Binding Name}" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
               <Grid ColumnDefinitions="64,*,70" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="10" Margin="0,4,0,0">
                 <TextBlock Grid.Row="0" Grid.Column="0" Text="低音" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
                 <Slider Grid.Row="0" Grid.Column="1" Minimum="-12" Maximum="12" Value="{Binding EqBass}" />
@@ -164,9 +181,23 @@
                   BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1"
                   Padding="20">
             <StackPanel Spacing="12">
-              <TextBlock Text="局域网同步（电脑端）" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource CreamBrush}" />
+              <Button Background="Transparent" BorderThickness="0" Padding="0" HorizontalContentAlignment="Stretch"
+                      Command="{Binding ToggleLanExpandedCommand}">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                  <TextBlock Grid.Column="0" Text="局域网同步（电脑端）" FontSize="15" FontWeight="SemiBold"
+                             Foreground="{DynamicResource CreamBrush}" VerticalAlignment="Center" />
+                  <Path Grid.Column="1" Data="M7,10L12,15L17,10H7Z" Fill="{DynamicResource MutedBrush}"
+                        Stretch="Uniform" Width="16" Height="16" VerticalAlignment="Center"
+                        IsVisible="{Binding LanExpanded, Converter={StaticResource InverseBool}}" />
+                  <Path Grid.Column="1" Data="M7,14L12,9L17,14H7Z" Fill="{DynamicResource MutedBrush}"
+                        Stretch="Uniform" Width="16" Height="16" VerticalAlignment="Center"
+                        IsVisible="{Binding LanExpanded}" />
+                </Grid>
+              </Button>
               <TextBlock Text="作为服务端与手机互通：歌曲/歌单/统计/音乐文件双向同步。开启后手机在同一 WiFi 下可自动发现本机并连接。"
-                         FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                         FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" IsVisible="{Binding LanExpanded}" />
+              <Grid IsVisible="{Binding LanExpanded}">
+                <StackPanel Spacing="12">
               <TextBlock Text="{Binding LanSyncStatus}" FontSize="12" Foreground="{DynamicResource ChampagneBrush}" />
               <TextBlock Text="{Binding LanMessage}" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" IsVisible="{Binding LanMessage, Converter={StaticResource NotNullToBool}}" />
               <StackPanel Orientation="Horizontal" Spacing="10">
@@ -208,6 +239,8 @@
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
+                </StackPanel>
+              </Grid>
             </StackPanel>
           </Border>
 
@@ -225,11 +258,14 @@
                 <TextBlock Text="{Binding AboutContact}" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
                 <TextBlock Text="{Binding AboutLicense}" FontSize="11" Foreground="{DynamicResource MutedDimBrush}" TextWrapping="Wrap" />
               </StackPanel>
-              <Border Grid.Column="1" Width="120" Height="120" CornerRadius="10" ClipToBounds="True"
-                      Background="White" VerticalAlignment="Top"
-                      ToolTip.Tip="扫码关注公众号「编程之悟」">
-                <Image Source="avares://MusicPlayer.App/Assets/wechat_qr.jpg" Stretch="UniformToFill" />
-              </Border>
+              <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Top">
+                <Border Width="120" Height="120" CornerRadius="10" ClipToBounds="True"
+                        Background="White"
+                        ToolTip.Tip="扫码关注公众号「编程之悟」">
+                  <Image Source="avares://MusicPlayer.App/Assets/wechat_qr.jpg" Stretch="UniformToFill" />
+                </Border>
+                <TextBlock Text="公众号「编程之悟」" FontSize="11" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" />
+              </StackPanel>
             </Grid>
           </Border>
         </StackPanel>
@@ -283,6 +319,14 @@
           <StackPanel Spacing="12">
             <TextBlock Text="均衡器" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource CreamBrush}" />
             <TextBlock Text="5 段峰形均衡器，范围 -12 ~ +12 dB。" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
+            <ComboBox ItemsSource="{Binding EqPresets}" SelectedIndex="{Binding SelectedEqPreset}"
+                      PlaceholderText="选择预设" FontSize="12" MaxWidth="220" HorizontalAlignment="Left">
+              <ComboBox.ItemTemplate>
+                <DataTemplate>
+                  <TextBlock Text="{Binding Name}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
             <Grid ColumnDefinitions="64,*,70" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="10" Margin="0,4,0,0">
               <TextBlock Grid.Row="0" Grid.Column="0" Text="低音" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
               <Slider Grid.Row="0" Grid.Column="1" Minimum="-12" Maximum="12" Value="{Binding EqBass}" />
@@ -377,9 +421,23 @@
                 BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1"
                 Padding="16">
           <StackPanel Spacing="12">
-            <TextBlock Text="局域网同步（手机端）" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource CreamBrush}" />
+            <Button Background="Transparent" BorderThickness="0" Padding="0" HorizontalContentAlignment="Stretch"
+                    Command="{Binding ToggleLanExpandedCommand}">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBlock Grid.Column="0" Text="局域网同步（手机端）" FontSize="15" FontWeight="SemiBold"
+                           Foreground="{DynamicResource CreamBrush}" VerticalAlignment="Center" />
+                <Path Grid.Column="1" Data="M7,10L12,15L17,10H7Z" Fill="{DynamicResource MutedBrush}"
+                      Stretch="Uniform" Width="16" Height="16" VerticalAlignment="Center"
+                      IsVisible="{Binding LanExpanded, Converter={StaticResource InverseBool}}" />
+                <Path Grid.Column="1" Data="M7,14L12,9L17,14H7Z" Fill="{DynamicResource MutedBrush}"
+                      Stretch="Uniform" Width="16" Height="16" VerticalAlignment="Center"
+                      IsVisible="{Binding LanExpanded}" />
+              </Grid>
+            </Button>
             <TextBlock Text="与电脑在同一 WiFi 下双向同步：歌曲/歌单/统计/音乐文件。下载到本机的歌曲存「下载/MusicPlayer」。"
-                       FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                       FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" IsVisible="{Binding LanExpanded}" />
+            <Grid IsVisible="{Binding LanExpanded}">
+            <StackPanel Spacing="12">
             <TextBlock Text="{Binding LanSyncStatus}" FontSize="12" Foreground="{DynamicResource ChampagneBrush}" />
             <TextBlock Text="{Binding LanMessage}" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" IsVisible="{Binding LanMessage, Converter={StaticResource NotNullToBool}}" />
             <WrapPanel ItemSpacing="8">
@@ -393,7 +451,7 @@
                       ToolTip.Tip="上次未发现电脑或失败，可再次点击重试" />
               <!-- 已连接：同步 / 断开连接(保留记忆) / 移除记忆 -->
               <Button Content="同步" Padding="10,5" IsVisible="{Binding HasLanEnabled}"
-                      Command="{Binding SyncNowCommand}" />
+                      Command="{Binding SyncNowCommand}" IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}" />
               <Button Content="断开连接" Padding="10,5" IsVisible="{Binding HasLanEnabled}"
                       Command="{Binding DisableLanSyncCommand}" />
               <Button Content="移除记忆" Padding="10,5" IsVisible="{Binding CanForgetLanMemory}"
@@ -442,6 +500,8 @@
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
+            </StackPanel>
+            </Grid>
           </StackPanel>
         </Border>
 
@@ -457,11 +517,14 @@
             <TextBlock Text="{Binding AboutTeam}" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
             <TextBlock Text="{Binding AboutContact}" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
             <TextBlock Text="{Binding AboutLicense}" FontSize="11" Foreground="{DynamicResource MutedDimBrush}" TextWrapping="Wrap" />
-            <Border Width="150" Height="150" CornerRadius="10" ClipToBounds="True"
-                    Background="White" HorizontalAlignment="Center" Margin="0,6,0,0"
-                    ToolTip.Tip="扫码关注公众号「编程之悟」">
-              <Image Source="avares://MusicPlayer.App/Assets/wechat_qr.jpg" Stretch="UniformToFill" />
-            </Border>
+            <StackPanel Spacing="4" HorizontalAlignment="Center" Margin="0,6,0,0">
+              <Border Width="150" Height="150" CornerRadius="10" ClipToBounds="True"
+                      Background="White"
+                      ToolTip.Tip="扫码关注公众号「编程之悟」">
+                <Image Source="avares://MusicPlayer.App/Assets/wechat_qr.jpg" Stretch="UniformToFill" />
+              </Border>
+              <TextBlock Text="公众号「编程之悟」" FontSize="11" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" />
+            </StackPanel>
           </StackPanel>
         </Border>
       </StackPanel>

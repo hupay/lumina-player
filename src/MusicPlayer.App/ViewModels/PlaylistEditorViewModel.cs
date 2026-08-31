@@ -22,12 +22,15 @@ public sealed partial class PlaylistEditorViewModel : ObservableObject
     private readonly AppServices _services;
     private readonly List<EditableSongItem> _allItems = [];
     private readonly HashSet<long> _playlistSongIds;
+    private readonly HashSet<long> _initialIds;
+    private bool _suppressChanges;
 
     public PlaylistEditorViewModel(AppServices services, Playlist playlist)
     {
         _services = services;
         Playlist = playlist;
         _playlistSongIds = services.Playlists.GetSongIds(playlist.Id).ToHashSet();
+        _initialIds = [.. _playlistSongIds]; // 进入编辑器时的快照，撤销全部改动以此为准
         _name = playlist.Name;
         ReloadAll();
     }
@@ -102,6 +105,8 @@ public sealed partial class PlaylistEditorViewModel : ObservableObject
 
     private void OnMembershipChanged(EditableSongItem item)
     {
+        if (_suppressChanges) return;
+
         if (item.InPlaylist)
         {
             _services.Playlists.AddSong(Playlist.Id, item.Id);
@@ -114,8 +119,58 @@ public sealed partial class PlaylistEditorViewModel : ObservableObject
         }
 
         OnPropertyChanged(nameof(SongCount));
+        RaiseChangeSummary();
         RefreshCover();
         ApplyFilter(); // 勾选/取消后自动重新应用筛选
+        PlaylistChanged?.Invoke();
+    }
+
+    // ============ 改动保护：本次会话改动计数 + 撤销全部（防误触无挽回） ============
+    /// <summary>相对进入时快照净新增数量。</summary>
+    public int AddedCount => _playlistSongIds.Count(id => !_initialIds.Contains(id));
+    /// <summary>相对进入时快照净移除数量。</summary>
+    public int RemovedCount => _initialIds.Count(id => !_playlistSongIds.Contains(id));
+    public bool HasChanges => AddedCount > 0 || RemovedCount > 0;
+    public string ChangeSummaryText => HasChanges ? $"本次改动：+{AddedCount} −{RemovedCount}" : "";
+
+    private void RaiseChangeSummary()
+    {
+        OnPropertyChanged(nameof(AddedCount));
+        OnPropertyChanged(nameof(RemovedCount));
+        OnPropertyChanged(nameof(HasChanges));
+        OnPropertyChanged(nameof(ChangeSummaryText));
+    }
+
+    /// <summary>恢复进入编辑器时的快照（撤销本次全部改动）。</summary>
+    [RelayCommand]
+    private void UndoAll()
+    {
+        if (!HasChanges) return;
+
+        // 反向应用净改动（DB）
+        foreach (var id in _playlistSongIds.ToList())
+        {
+            if (!_initialIds.Contains(id)) _services.Playlists.RemoveSong(Playlist.Id, id);
+        }
+        foreach (var id in _initialIds)
+        {
+            if (!_playlistSongIds.Contains(id)) _services.Playlists.AddSong(Playlist.Id, id);
+        }
+
+        // 恢复内存态与 UI（静默，避免再次触发写入）
+        _suppressChanges = true;
+        _playlistSongIds.Clear();
+        foreach (var id in _initialIds) _playlistSongIds.Add(id);
+        foreach (var item in _allItems)
+        {
+            item.InPlaylist = _playlistSongIds.Contains(item.Id);
+        }
+        _suppressChanges = false;
+
+        OnPropertyChanged(nameof(SongCount));
+        RaiseChangeSummary();
+        RefreshCover();
+        ApplyFilter();
         PlaylistChanged?.Invoke();
     }
 

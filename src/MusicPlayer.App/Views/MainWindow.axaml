@@ -42,11 +42,26 @@
                        LetterSpacing="2"
                        VerticalAlignment="Center" />
           </StackPanel>
-          <Button Grid.Column="1" Theme="{StaticResource IconButton}" Content="▣" Width="44" Height="30" FontSize="12"
-                  ToolTip.Tip="迷你模式" Click="OnOpenMini" />
-          <Button Grid.Column="2" Theme="{StaticResource IconButton}" Content="&#x2013;" Width="44" Height="30" FontSize="14" Click="OnMinimize" />
-          <Button Grid.Column="3" Theme="{StaticResource IconButton}" Content="&#x25A1;" Width="44" Height="30" FontSize="11" Click="OnMaximize" />
-          <Button Grid.Column="4" Theme="{StaticResource IconButton}" Content="&#x2715;" Width="44" Height="30" FontSize="12" Click="OnClose" />
+          <Button Grid.Column="1" Theme="{StaticResource IconButton}" Width="44" Height="30"
+                  ToolTip.Tip="迷你模式" Click="OnOpenMini">
+            <Path Data="M19,11H11V17H19V11ZM21,4H3C1.9,4 1,4.9 1,6V18C1,19.1 1.9,20 3,20H21C22.1,20 23,19.1 23,18V6C23,4.9 22.1,4 21,4ZM21,18H3V6H21V18Z"
+                  Fill="{DynamicResource MutedBrush}" Stretch="Uniform" Width="15" Height="15"
+                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Button>
+          <Button Grid.Column="2" Theme="{StaticResource IconButton}" Width="44" Height="30" Click="OnMinimize">
+            <Path Data="M19,13H5V11H19V13Z" Fill="{DynamicResource MutedBrush}" Stretch="Uniform" Width="15" Height="15"
+                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Button>
+          <Button Grid.Column="3" Theme="{StaticResource IconButton}" Width="44" Height="30" Click="OnMaximize">
+            <Path Data="M18,4H6C4.9,4 4,4.9 4,6V18C4,19.1 4.9,20 6,20H18C19.1,20 20,19.1 20,18V6C20,4.9 19.1,4 18,4ZM18,18H6V6H18V18Z"
+                  Fill="{DynamicResource MutedBrush}" Stretch="Uniform" Width="15" Height="15"
+                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Button>
+          <Button Grid.Column="4" Theme="{StaticResource IconButton}" Width="44" Height="30" Click="OnClose">
+            <Path Data="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12Z"
+                  Fill="{DynamicResource MutedBrush}" Stretch="Uniform" Width="15" Height="15"
+                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Button>
         </Grid>
       </Border>
 
@@ -63,7 +78,9 @@
                           Command="{Binding GoLibraryCommand}"
                           HorizontalContentAlignment="Stretch">
               <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-                <TextBlock Text="♪" FontSize="15" VerticalAlignment="Center" Width="18" TextAlignment="Center" />
+                <Path Data="M20,2H8C6.9,2 6,2.9 6,4V16C6,17.1 6.9,18 8,18H20C21.1,18 22,17.1 22,16V4C22,2.9 21.1,2 20,2ZM20,16H8V4H20V16ZM12.5,15C13.88,15 15,13.88 15,12.5V7H18V5H13V11.5C12.58,11.19 12.07,11 11.5,11C10.4,11 9.5,11.9 9.5,13C9.5,14.1 10.4,15 11.5,15ZM4,6H2V20C2,21.1 2.9,22 4,22H18V20H4V6Z"
+                      Fill="{Binding Foreground, RelativeSource={RelativeSource FindAncestor, AncestorType=ToggleButton}}"
+                      Stretch="Uniform" Width="18" Height="18" VerticalAlignment="Center" />
                 <TextBlock Text="媒体库" VerticalAlignment="Center" />
               </StackPanel>
             </ToggleButton>
@@ -72,7 +89,9 @@
                           Command="{Binding GoNowPlayingCommand}"
                           HorizontalContentAlignment="Stretch">
               <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-                <TextBlock Text="◉" FontSize="13" VerticalAlignment="Center" Width="18" TextAlignment="Center" />
+                <Path Data="M7,18H9V6H7V18ZM11,22H13V2H11V22ZM15,18H17V6H15V18ZM3,14H5V10H3V14ZM19,10V14H21V10H19Z"
+                      Fill="{Binding Foreground, RelativeSource={RelativeSource FindAncestor, AncestorType=ToggleButton}}"
+                      Stretch="Uniform" Width="18" Height="18" VerticalAlignment="Center" />
                 <TextBlock Text="正在播放" VerticalAlignment="Center" />
               </StackPanel>
             </ToggleButton>
@@ -81,7 +100,9 @@
                           Command="{Binding GoSettingsCommand}"
                           HorizontalContentAlignment="Stretch">
               <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-                <TextBlock Text="⚙" FontSize="14" VerticalAlignment="Center" Width="18" TextAlignment="Center" />
+                <Path Data="M19.14,12.94c0.04,-0.3 0.06,-0.61 0.06,-0.94c0,-0.32 -0.02,-0.64 -0.07,-0.94l2.03,-1.58c0.18,-0.14 0.23,-0.41 0.12,-0.61l-1.92,-3.32c-0.12,-0.22 -0.37,-0.29 -0.59,-0.22l-2.39,0.96c-0.5,-0.38 -1.03,-0.7 -1.62,-0.94L14.4,2.81c-0.04,-0.24 -0.24,-0.41 -0.48,-0.41h-3.84c-0.24,0 -0.43,0.17 -0.47,0.41L9.25,5.35C8.66,5.59 8.12,5.92 7.63,6.29L5.24,5.33c-0.22,-0.08 -0.47,0 -0.59,0.22L2.74,8.87C2.62,9.08 2.66,9.34 2.86,9.48l2.03,1.58C4.84,11.36 4.8,11.69 4.8,12s0.02,0.64 0.07,0.94l-2.03,1.58c-0.18,0.14 -0.23,0.41 -0.12,0.61l1.92,3.32c0.12,0.22 0.37,0.29 0.59,0.22l2.39,-0.96c0.5,0.38 1.03,0.7 1.62,0.94l0.36,2.54c0.05,0.24 0.24,0.41 0.48,0.41h3.84c0.24,0 0.44,-0.17 0.47,-0.41l0.36,-2.54c0.59,-0.24 1.13,-0.56 1.62,-0.94l2.39,0.96c0.22,0.08 0.47,0 0.59,-0.22l1.92,-3.32c0.12,-0.22 0.07,-0.47 -0.12,-0.61L19.14,12.94zM12,15.6c-1.98,0 -3.6,-1.62 -3.6,-3.6s1.62,-3.6 3.6,-3.6s3.6,1.62 3.6,3.6S13.98,15.6 12,15.6z"
+                      Fill="{Binding Foreground, RelativeSource={RelativeSource FindAncestor, AncestorType=ToggleButton}}"
+                      Stretch="Uniform" Width="18" Height="18" VerticalAlignment="Center" />
                 <TextBlock Text="设置" VerticalAlignment="Center" />
               </StackPanel>
             </ToggleButton>
@@ -90,7 +111,9 @@
                           Command="{Binding GoStatsCommand}"
                           HorizontalContentAlignment="Stretch">
               <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-                <TextBlock Text="▤" FontSize="14" VerticalAlignment="Center" Width="18" TextAlignment="Center" />
+                <Path Data="M5,9.2H3V20H5V9.2ZM12.2,4H10.2V20H12.2V4ZM19.4,11H17.4V20H19.4V11Z"
+                      Fill="{Binding Foreground, RelativeSource={RelativeSource FindAncestor, AncestorType=ToggleButton}}"
+                      Stretch="Uniform" Width="18" Height="18" VerticalAlignment="Center" />
                 <TextBlock Text="统计" VerticalAlignment="Center" />
               </StackPanel>
             </ToggleButton>
@@ -160,6 +183,42 @@
             <Button Content="取消" Padding="14,6" Command="{Binding Settings.CancelRemoveFolderCommand}" />
             <Button Theme="{StaticResource ChampagneButton}" Content="确认删除" Padding="18,6"
                     Command="{Binding Settings.ConfirmRemoveFolderCommand}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <!-- 移除歌曲 确认遮罩 -->
+    <Grid IsVisible="{Binding Library.IsConfirmDeleteSong}" Background="#88000000">
+      <Border Width="400" VerticalAlignment="Center" HorizontalAlignment="Center"
+              Background="{DynamicResource InkRaisedBrush}" BorderBrush="{DynamicResource HairlineLightBrush}" BorderThickness="1" CornerRadius="16"
+              Padding="20" BoxShadow="0 12 40 0 #88000000">
+        <StackPanel Spacing="14">
+          <TextBlock Text="移除歌曲" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource CreamBrush}" />
+          <TextBlock Text="{Binding Library.DeleteSongConfirmText}"
+                     FontSize="13" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+          <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+            <Button Content="取消" Padding="14,6" Command="{Binding Library.CancelDeleteSongCommand}" />
+            <Button Theme="{StaticResource ChampagneButton}" Content="确认移除" Padding="18,6"
+                    Command="{Binding Library.ConfirmDeleteSongCommand}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <!-- 删除歌单 确认遮罩 -->
+    <Grid IsVisible="{Binding Library.IsConfirmDeletePlaylist}" Background="#88000000">
+      <Border Width="400" VerticalAlignment="Center" HorizontalAlignment="Center"
+              Background="{DynamicResource InkRaisedBrush}" BorderBrush="{DynamicResource HairlineLightBrush}" BorderThickness="1" CornerRadius="16"
+              Padding="20" BoxShadow="0 12 40 0 #88000000">
+        <StackPanel Spacing="14">
+          <TextBlock Text="删除歌单" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource CreamBrush}" />
+          <TextBlock Text="{Binding Library.DeletePlaylistConfirmText}"
+                     FontSize="13" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+          <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+            <Button Content="取消" Padding="14,6" Command="{Binding Library.CancelDeletePlaylistCommand}" />
+            <Button Theme="{StaticResource ChampagneButton}" Content="确认删除" Padding="18,6"
+                    Command="{Binding Library.ConfirmDeletePlaylistCommand}" />
           </StackPanel>
         </StackPanel>
       </Border>

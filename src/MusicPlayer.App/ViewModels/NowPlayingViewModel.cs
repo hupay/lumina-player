@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -23,10 +24,15 @@ public sealed partial class NowPlayingViewModel : ObservableObject
         _player = player;
         _services = services;
 
-        _player.CurrentSongChanged += (_, _) => Dispatcher.UIThread.Post(OnCurrentSongChanged);
+        _player.CurrentSongChanged += (_, _) => Dispatcher.UIThread.Post(() =>
+        {
+            OnCurrentSongChanged();
+            RefreshQueue();
+        });
         _player.StateChanged += (_, _) => Dispatcher.UIThread.Post(() => OnPropertyChanged(nameof(IsPlaying)));
         _player.PositionChanged += (_, e) => Dispatcher.UIThread.Post(() => UpdateLyricIndex(e.Position));
         _player.SpectrumUpdated += (_, e) => Dispatcher.UIThread.Post(() => Magnitudes = e.Magnitudes);
+        _player.QueueChanged += (_, _) => Dispatcher.UIThread.Post(RefreshQueue);
         _services.Covers.CoverSaved += OnCoverSaved;
 
         // Android Activity 重建时播放器是进程级单例（可能仍在播），立即加载当前曲目封面/歌词
@@ -62,20 +68,29 @@ public sealed partial class NowPlayingViewModel : ObservableObject
             if (SetProperty(ref _lyricIndex, value))
             {
                 OnPropertyChanged(nameof(CurrentLyricText));
+                OnPropertyChanged(nameof(NextLyricText));
             }
         }
     }
 
-    /// <summary>当前应显示的歌词行（迷你模式用）。</summary>
+    /// <summary>当前应显示的歌词行（迷你模式用）；未定位到行（未开播）时不显示第一行兜底。</summary>
     public string CurrentLyricText
     {
         get
         {
-            if (LyricIndex < 0 || LyricIndex >= LyricLines.Count)
-            {
-                return LyricLines.Count > 0 ? LyricLines[0].Text : "";
-            }
+            if (LyricIndex < 0 || LyricIndex >= LyricLines.Count) return "";
             return LyricLines[LyricIndex].Text;
+        }
+    }
+
+    /// <summary>下一句歌词（迷你模式第二行）。</summary>
+    public string NextLyricText
+    {
+        get
+        {
+            if (LyricIndex < 0) return "";
+            var next = LyricIndex + 1;
+            return next < LyricLines.Count ? LyricLines[next].Text : "";
         }
     }
 
@@ -92,6 +107,76 @@ public sealed partial class NowPlayingViewModel : ObservableObject
     {
         get => _magnitudes;
         private set => SetProperty(ref _magnitudes, value);
+    }
+
+    // ============ 播放队列面板（歌词/队列切换） ============
+    public ObservableCollection<QueueItem> QueueItems { get; } = [];
+
+    private int _queueTab;
+    public int QueueTab
+    {
+        get => _queueTab;
+        set
+        {
+            if (SetProperty(ref _queueTab, value))
+            {
+                OnPropertyChanged(nameof(IsLyricsTab));
+                OnPropertyChanged(nameof(IsQueueTab));
+                if (value == 1) RefreshQueue();
+            }
+        }
+    }
+
+    public bool IsLyricsTab => _queueTab == 0;
+    public bool IsQueueTab => _queueTab == 1;
+
+    public int CurrentQueueIndex => _player.Queue.CurrentOrderIndex;
+
+    private void RefreshQueue()
+    {
+        var ordered = _player.Queue.OrderedSongs;
+        var currentId = _player.CurrentSong?.Id;
+        QueueItems.Clear();
+        for (var i = 0; i < ordered.Count; i++)
+        {
+            QueueItems.Add(new QueueItem(ordered[i], i + 1) { IsCurrent = ordered[i].Id == currentId });
+        }
+        OnPropertyChanged(nameof(CurrentQueueIndex));
+    }
+
+    [RelayCommand]
+    private void ShowLyrics() => QueueTab = 0;
+
+    [RelayCommand]
+    private void ShowQueue() => QueueTab = 1;
+
+    [RelayCommand]
+    private void PlayQueueItem(QueueItem? item)
+    {
+        if (item is null) return;
+        var idx = QueueItems.IndexOf(item);
+        if (idx >= 0) _ = _player.PlayAtOrderAsync(idx);
+    }
+
+    [RelayCommand]
+    private void MoveQueueUp(QueueItem? item) => MoveQueueItem(item, -1);
+
+    [RelayCommand]
+    private void MoveQueueDown(QueueItem? item) => MoveQueueItem(item, +1);
+
+    private void MoveQueueItem(QueueItem? item, int delta)
+    {
+        if (item is null) return;
+        var idx = QueueItems.IndexOf(item);
+        if (idx >= 0) _player.MoveQueueItem(idx, delta);
+    }
+
+    [RelayCommand]
+    private void RemoveQueueItem(QueueItem? item)
+    {
+        if (item is null) return;
+        var idx = QueueItems.IndexOf(item);
+        if (idx >= 0) _player.RemoveQueueItem(idx);
     }
 
     private void OnCoverSaved(long songId)

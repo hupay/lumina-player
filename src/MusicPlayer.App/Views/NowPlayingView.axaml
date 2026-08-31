@@ -74,9 +74,15 @@
         <TextBlock Text="{Binding Artist}" FontSize="15" Foreground="{DynamicResource ChampagneBrush}" TextTrimming="CharacterEllipsis" />
         <TextBlock Text="{Binding Album}" FontSize="12" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" />
 
-        <TextBlock Text="歌词"
-                   FontSize="12" Foreground="{DynamicResource MutedDimBrush}" LetterSpacing="1" Margin="0,0,0,6" />
-        <ListBox x:Name="LyricsList"
+        <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,2,0,4">
+          <ToggleButton Theme="{StaticResource NavButton}" IsChecked="{Binding IsLyricsTab}"
+                        Command="{Binding ShowLyricsCommand}" Content="歌词" Padding="14,5" FontSize="12" />
+          <ToggleButton Theme="{StaticResource NavButton}" IsChecked="{Binding IsQueueTab}"
+                        Command="{Binding ShowQueueCommand}" Content="播放队列" Padding="14,5" FontSize="12" />
+        </StackPanel>
+
+        <!-- 歌词 -->
+        <ListBox x:Name="LyricsList" IsVisible="{Binding IsLyricsTab}"
                  ItemsSource="{Binding LyricLines}"
                  SelectedIndex="{Binding LyricIndex}"
                  Background="Transparent" BorderThickness="0"
@@ -113,6 +119,51 @@
             </Style>
           </ListBox.Styles>
         </ListBox>
+
+        <!-- 播放队列（当前高亮金色，可跳播/移除/上移/下移） -->
+        <Border IsVisible="{Binding IsQueueTab}" MaxHeight="360"
+                Background="{DynamicResource InkRaisedBrush}" CornerRadius="12"
+                BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1" Padding="8">
+          <ListBox ItemsSource="{Binding QueueItems}" Background="Transparent" BorderThickness="0"
+                   ScrollViewer.VerticalScrollBarVisibility="Auto"
+                   DoubleTapped="OnQueueDoubleTapped">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:QueueItem">
+                <Grid ColumnDefinitions="30,*,Auto,Auto,Auto,Auto" ColumnSpacing="6" Height="36">
+                  <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Index}" FontSize="11" FontWeight="SemiBold"
+                               Foreground="{DynamicResource ChampagneBrush}" IsVisible="{Binding IsCurrent}" />
+                    <TextBlock Text="{Binding Index}" FontSize="11"
+                               Foreground="{DynamicResource MutedDimBrush}"
+                               IsVisible="{Binding IsCurrent, Converter={StaticResource InverseBool}}" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1" Margin="0,0,6,0">
+                    <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                               Foreground="{DynamicResource ChampagneBrush}" IsVisible="{Binding IsCurrent}" />
+                    <TextBlock Text="{Binding Title}" FontSize="12" TextTrimming="CharacterEllipsis"
+                               Foreground="{DynamicResource CreamBrush}"
+                               IsVisible="{Binding IsCurrent, Converter={StaticResource InverseBool}}" />
+                    <TextBlock Text="{Binding Artist}" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                  <TextBlock Grid.Column="2" Text="{Binding Duration}" FontSize="11" Foreground="{DynamicResource MutedDimBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                  <Button Grid.Column="3" Theme="{StaticResource IconButton}" Width="26" Height="26" Padding="2" VerticalAlignment="Center"
+                          ToolTip.Tip="上移" Command="{Binding $parent[ListBox].DataContext.MoveQueueUpCommand}" CommandParameter="{Binding}">
+                    <Path Data="M7,14L12,9L17,14H7Z" Fill="{DynamicResource MutedBrush}" Stretch="Uniform" Width="14" Height="14" />
+                  </Button>
+                  <Button Grid.Column="4" Theme="{StaticResource IconButton}" Width="26" Height="26" Padding="2" VerticalAlignment="Center"
+                          ToolTip.Tip="下移" Command="{Binding $parent[ListBox].DataContext.MoveQueueDownCommand}" CommandParameter="{Binding}">
+                    <Path Data="M7,10L12,15L17,10H7Z" Fill="{DynamicResource MutedBrush}" Stretch="Uniform" Width="14" Height="14" />
+                  </Button>
+                  <Button Grid.Column="5" Theme="{StaticResource IconButton}" Width="26" Height="26" Padding="2" VerticalAlignment="Center"
+                          ToolTip.Tip="从队列移除" Command="{Binding $parent[ListBox].DataContext.RemoveQueueItemCommand}" CommandParameter="{Binding}">
+                    <Path Data="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12Z"
+                          Fill="{DynamicResource MutedBrush}" Stretch="Uniform" Width="12" Height="12" />
+                  </Button>
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Border>
       </StackPanel>
     </Grid>
 
@@ -160,9 +211,17 @@
                    TextTrimming="CharacterEllipsis" HorizontalAlignment="Center" MaxWidth="280" />
       </StackPanel>
 
-      <!-- 歌词（占满剩余） -->
-      <Grid Grid.Row="2">
-        <ListBox ItemsSource="{Binding LyricLines}"
+      <!-- 歌词 / 播放队列（占满剩余） -->
+      <Grid Grid.Row="2" RowDefinitions="Auto,*" RowSpacing="6">
+        <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="4">
+          <ToggleButton Theme="{StaticResource NavButton}" IsChecked="{Binding IsLyricsTab}"
+                        Command="{Binding ShowLyricsCommand}" Content="歌词" Padding="14,5" FontSize="12" />
+          <ToggleButton Theme="{StaticResource NavButton}" IsChecked="{Binding IsQueueTab}"
+                        Command="{Binding ShowQueueCommand}" Content="播放队列" Padding="14,5" FontSize="12" />
+        </StackPanel>
+
+        <ListBox Grid.Row="1" x:Name="LyricsListMobile" ItemsSource="{Binding LyricLines}"
+                 IsVisible="{Binding IsLyricsTab}"
                  SelectedIndex="{Binding LyricIndex}"
                  Background="Transparent" BorderThickness="0"
                  ScrollViewer.VerticalScrollBarVisibility="Hidden"
@@ -195,6 +254,47 @@
               <Setter Property="FontWeight" Value="SemiBold" />
             </Style>
           </ListBox.Styles>
+        </ListBox>
+
+        <ListBox Grid.Row="1" ItemsSource="{Binding QueueItems}" IsVisible="{Binding IsQueueTab}"
+                 Background="Transparent" BorderThickness="0"
+                 ScrollViewer.VerticalScrollBarVisibility="Auto"
+                 DoubleTapped="OnQueueDoubleTapped">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:QueueItem">
+              <Grid ColumnDefinitions="26,*,Auto,Auto,Auto,Auto" ColumnSpacing="6" Height="44">
+                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding Index}" FontSize="11" FontWeight="SemiBold"
+                             Foreground="{DynamicResource ChampagneBrush}" IsVisible="{Binding IsCurrent}" />
+                  <TextBlock Text="{Binding Index}" FontSize="11"
+                             Foreground="{DynamicResource MutedDimBrush}"
+                             IsVisible="{Binding IsCurrent, Converter={StaticResource InverseBool}}" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1" Margin="0,0,6,0">
+                  <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                             Foreground="{DynamicResource ChampagneBrush}" IsVisible="{Binding IsCurrent}" />
+                  <TextBlock Text="{Binding Title}" FontSize="13" TextTrimming="CharacterEllipsis"
+                             Foreground="{DynamicResource CreamBrush}"
+                             IsVisible="{Binding IsCurrent, Converter={StaticResource InverseBool}}" />
+                  <TextBlock Text="{Binding Artist}" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <TextBlock Grid.Column="2" Text="{Binding Duration}" FontSize="11" Foreground="{DynamicResource MutedDimBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                <Button Grid.Column="3" Theme="{StaticResource IconButton}" Width="30" Height="30" Padding="2" VerticalAlignment="Center"
+                        Command="{Binding $parent[ListBox].DataContext.MoveQueueUpCommand}" CommandParameter="{Binding}">
+                  <Path Data="M7,14L12,9L17,14H7Z" Fill="{DynamicResource MutedBrush}" Stretch="Uniform" Width="16" Height="16" />
+                </Button>
+                <Button Grid.Column="4" Theme="{StaticResource IconButton}" Width="30" Height="30" Padding="2" VerticalAlignment="Center"
+                        Command="{Binding $parent[ListBox].DataContext.MoveQueueDownCommand}" CommandParameter="{Binding}">
+                  <Path Data="M7,10L12,15L17,10H7Z" Fill="{DynamicResource MutedBrush}" Stretch="Uniform" Width="16" Height="16" />
+                </Button>
+                <Button Grid.Column="5" Theme="{StaticResource IconButton}" Width="30" Height="30" Padding="2" VerticalAlignment="Center"
+                        Command="{Binding $parent[ListBox].DataContext.RemoveQueueItemCommand}" CommandParameter="{Binding}">
+                  <Path Data="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12Z"
+                        Fill="{DynamicResource MutedBrush}" Stretch="Uniform" Width="14" Height="14" />
+                </Button>
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
         </ListBox>
       </Grid>
     </Grid>

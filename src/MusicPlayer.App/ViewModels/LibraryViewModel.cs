@@ -195,6 +195,8 @@ public sealed partial class LibraryViewModel : ObservableObject
         foreach (var s in Songs) s.IsSelected = false;
     }
 
+    private CancellationTokenSource? _searchDebounce;
+
     public string SearchText
     {
         get => _search;
@@ -202,7 +204,21 @@ public sealed partial class LibraryViewModel : ObservableObject
         {
             if (SetProperty(ref _search, value))
             {
-                Reload();
+                // 300ms 防抖，避免逐字全库查询
+                _searchDebounce?.Cancel();
+                var cts = _searchDebounce = new CancellationTokenSource();
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await Task.Delay(300, cts.Token);
+                        await Dispatcher.UIThread.InvokeAsync(Reload);
+                    }
+                    catch (TaskCanceledException)
+                    {
+                        // 被更新的输入取消
+                    }
+                });
             }
         }
     }
@@ -304,6 +320,82 @@ public sealed partial class LibraryViewModel : ObservableObject
         }
     }
 
+    // ============ 专辑/歌手详情页（点卡片进详情，不再直接播放） ============
+    private int _detailTab = -1; // -1 无详情，0 专辑，1 歌手
+
+    public bool IsDetail => _detailTab >= 0;
+    public bool IsAlbumDetail => _detailTab == 0;
+    public bool IsArtistDetail => _detailTab == 1;
+    public string DetailTitle { get; private set; } = "";
+    public string DetailSubtitle { get; private set; } = "";
+    public string DetailSongCountText { get; private set; } = "";
+    public Avalonia.Media.Imaging.Bitmap? DetailCover { get; private set; }
+    public ObservableCollection<SongItem> DetailSongs { get; } = [];
+
+    public void OpenAlbumDetail(AlbumItem album)
+    {
+        var songs = _services.Songs.GetByAlbum(album.Name, album.AlbumArtist);
+        SetDetail(0, album.Name, album.AlbumArtist, album.Cover, songs);
+    }
+
+    public void OpenArtistDetail(ArtistItem artist)
+    {
+        var songs = _services.Songs.GetByArtist(artist.Name);
+        SetDetail(1, artist.Name, $"共 {artist.SongCountText}", artist.Cover, songs);
+    }
+
+    private void SetDetail(int tab, string title, string subtitle, Avalonia.Media.Imaging.Bitmap? cover, IReadOnlyList<Song> songs)
+    {
+        _detailTab = tab;
+        OnPropertyChanged(nameof(IsDetail));
+        OnPropertyChanged(nameof(IsAlbumDetail));
+        OnPropertyChanged(nameof(IsArtistDetail));
+        DetailTitle = title;
+        DetailSubtitle = subtitle;
+        DetailCover = cover;
+        DetailSongCountText = $"{songs.Count} 首";
+        OnPropertyChanged(nameof(DetailTitle));
+        OnPropertyChanged(nameof(DetailSubtitle));
+        OnPropertyChanged(nameof(DetailCover));
+        OnPropertyChanged(nameof(DetailSongCountText));
+        DetailSongs.Clear();
+        var index = 1;
+        foreach (var s in songs)
+        {
+            DetailSongs.Add(new SongItem(s, Covers) { Index = index++ });
+        }
+    }
+
+    [RelayCommand]
+    private void BackFromDetail()
+    {
+        _detailTab = -1;
+        OnPropertyChanged(nameof(IsDetail));
+        OnPropertyChanged(nameof(IsAlbumDetail));
+        OnPropertyChanged(nameof(IsArtistDetail));
+        DetailSongs.Clear();
+        Reload();
+    }
+
+    [RelayCommand]
+    private void PlayDetailAll()
+    {
+        if (DetailSongs.Count == 0) return;
+        PlayDetailFromIndex(0);
+    }
+
+    public void PlayDetailFromIndex(int index)
+    {
+        if (index < 0 || index >= DetailSongs.Count) return;
+        var songs = DetailSongs.Select(s => s.Song).ToList();
+        var (kind, arg, title) = _detailTab == 0
+            ? ("album", $"{DetailTitle}|{DetailSubtitle}", $"专辑：{DetailTitle}")
+            : ("artist", DetailTitle, $"歌手：{DetailTitle}");
+        _ = _main.PlaySongsAsync(songs, index, title, kind, arg);
+    }
+
+    [ObservableProperty] private bool _isImporting;
+
     [RelayCommand]
     private async Task ImportFolderAsync()
     {
@@ -317,9 +409,18 @@ public sealed partial class LibraryViewModel : ObservableObject
             return;
         }
 
-        var result = await Task.Run(() => _services.Scanner.ScanFolder(folder));
-        await Dispatcher.UIThread.InvokeAsync(Reload);
-        Status = $"已导入：新增 {result.Added}，更新 {result.Updated}，跳过 {result.Skipped}";
+        IsImporting = true;
+        Status = "正在扫描导入…";
+        try
+        {
+            var result = await Task.Run(() => _services.Scanner.ScanFolder(folder));
+            await Dispatcher.UIThread.InvokeAsync(Reload);
+            Status = $"已导入：新增 {result.Added}，更新 {result.Updated}，跳过 {result.Skipped}";
+        }
+        finally
+        {
+            IsImporting = false;
+        }
     }
 
     // ============ 更换封面（用户手动设置，之后不再依赖网络采集） ============
@@ -354,6 +455,22 @@ public sealed partial class LibraryViewModel : ObservableObject
 
         Covers.Invalidate(item.Id);
         await Dispatcher.UIThread.InvokeAsync(Reload);
+    }
+
+    // ============ 在资源管理器中显示（仅 Windows） ============
+    [RelayCommand]
+    private void RevealInExplorer(SongItem? item)
+    {
+        if (item?.Song.FilePath is not { Length: > 0 } path || !OperatingSystem.IsWindows()) return;
+        if (File.Exists(path))
+        {
+            System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{path}\"");
+        }
+        else if (Path.GetDirectoryName(path) is { } dir && Directory.Exists(dir))
+        {
+            // 文件已不存在时打开所在目录
+            System.Diagnostics.Process.Start("explorer.exe", dir);
+        }
     }
 
     // ============ 编辑歌曲信息（标题/歌手/专辑等，点8） ============
@@ -398,11 +515,26 @@ public sealed partial class LibraryViewModel : ObservableObject
     [RelayCommand]
     private void CancelEditSong() => IsEditingSong = false;
 
-    // ============ 从媒体库移除歌曲 ============
+    // ============ 从媒体库移除歌曲（带二次确认，与删目录/清重复一致） ============
+    [ObservableProperty] private bool _isConfirmDeleteSong;
+    [ObservableProperty] private SongItem? _pendingDeleteSong;
+
+    public string DeleteSongConfirmText => PendingDeleteSong is { } s
+        ? $"将从媒体库移除「{s.Title} - {s.Artist}」，并清理其在歌单、播放历史、歌词中的关联（文件本身不会删除）。确认移除？"
+        : "";
+
     [RelayCommand]
     public void DeleteSong(SongItem? item)
     {
         if (item is null) return;
+        PendingDeleteSong = item;
+        IsConfirmDeleteSong = true;
+    }
+
+    [RelayCommand]
+    private void ConfirmDeleteSong()
+    {
+        if (PendingDeleteSong is not { } item) return;
         _services.Songs.Delete(item.Id);
         _services.Covers.Delete(item.Id);
         Covers.Invalidate(item.Id);
@@ -413,7 +545,16 @@ public sealed partial class LibraryViewModel : ObservableObject
             _main.Player.Queue.RemoveSong(item.Id);
         }
 
+        PendingDeleteSong = null;
+        IsConfirmDeleteSong = false;
         Reload();
+    }
+
+    [RelayCommand]
+    private void CancelDeleteSong()
+    {
+        PendingDeleteSong = null;
+        IsConfirmDeleteSong = false;
     }
 
     // ============ 歌单管理 ============
@@ -480,6 +621,14 @@ public sealed partial class LibraryViewModel : ObservableObject
         IsRenamingPlaylist = false;
     }
 
+    // ============ 删除歌单（带二次确认） ============
+    [ObservableProperty] private bool _isConfirmDeletePlaylist;
+    [ObservableProperty] private PlaylistItem? _pendingDeletePlaylist;
+
+    public string DeletePlaylistConfirmText => PendingDeletePlaylist is { } p
+        ? $"将删除歌单「{p.Name}」（含 {p.SongCount} 首歌的关联），歌曲文件不受影响。确认删除？"
+        : "";
+
     [RelayCommand]
     private void DeleteSelectedPlaylist()
     {
@@ -488,10 +637,31 @@ public sealed partial class LibraryViewModel : ObservableObject
             return;
         }
 
+        PendingDeletePlaylist = playlist;
+        IsConfirmDeletePlaylist = true;
+    }
+
+    [RelayCommand]
+    private void ConfirmDeletePlaylist()
+    {
+        if (PendingDeletePlaylist is not { } playlist)
+        {
+            return;
+        }
+
         _services.Playlists.Delete(playlist.Id);
         SelectedPlaylist = null;
+        PendingDeletePlaylist = null;
+        IsConfirmDeletePlaylist = false;
         Reload();
         Status = $"已删除歌单「{playlist.Name}」";
+    }
+
+    [RelayCommand]
+    private void CancelDeletePlaylist()
+    {
+        PendingDeletePlaylist = null;
+        IsConfirmDeletePlaylist = false;
     }
 
     [RelayCommand]

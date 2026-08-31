@@ -89,10 +89,12 @@ public sealed partial class PlayerBarViewModel : ObservableObject
         _ => "🔀"
     };
 
-    /// <summary>播放模式矢量路径（Material 图标，跨平台渲染一致，替代 Segoe MDL2 私有区码点）。</summary>
+    /// <summary>播放模式矢量路径（Material 图标，跨平台渲染一致，替代 Segoe MDL2 私有区码点）。
+    /// 顺序态用"列表播放"（list + 三角）图标，与循环/随机形状明确区分。</summary>
     public Avalonia.Media.StreamGeometry PlayModePath => PlayMode switch
     {
-        PlayModeKind.Order => ParsePath("M12,4 L10.6,5.4 L16.2,11 L4,11 L4,13 L16.2,13 L10.6,18.6 L12,20 L20,12 Z"),
+        // playlist_play：列表 + 播放三角，明确表示"顺序播放列表"
+        PlayModeKind.Order => ParsePath("M4,10H14V12H4V10ZM4,6H14V8H4V6ZM4,14H10V16H4V14ZM14,14.5L19,17L14,19.5V14.5Z"),
         PlayModeKind.RepeatOne => ParsePath("M7,7 H17 V10 L21,6 L17,2 V5 H7 C4.2,5 2,7.2 2,10 H4 C4,8.3 5.3,7 7,7 Z M17,17 H7 V14 L3,18 L7,22 V19 H17 C19.8,19 22,16.8 22,14 H20 C20,15.7 18.7,17 17,17 Z M13,15 V9 H12 L10,10 V11 H11.5 V15 Z"),
         PlayModeKind.RepeatAll => ParsePath("M7,7 H17 V10 L21,6 L17,2 V5 H7 C4.2,5 2,7.2 2,10 H4 C4,8.3 5.3,7 7,7 Z M17,17 H7 V14 L3,18 L7,22 V19 H17 C19.8,19 22,16.8 22,14 H20 C20,15.7 18.7,17 17,17 Z"),
         _ => ParsePath("M10.6,9.2 L5.4,4 L4,5.4 L9.2,10.6 L10.6,9.2 Z M4,4 H8 V6 H5.4 L4,5.4 Z M18,4 L20,6 L8,18 L6,16 L18,4 Z M6,16 L8,18 L4,22 V18 H6 Z M20,6 L22,8 L18,12 L16.4,10.4 L20,6 Z M16.4,10.4 L18,12 L14,16 L12.4,14.4 L16.4,10.4 Z")

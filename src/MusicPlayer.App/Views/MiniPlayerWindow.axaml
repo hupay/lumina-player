@@ -5,7 +5,7 @@
         x:Class="MusicPlayer.Views.MiniPlayerWindow"
         x:DataType="vm:NowPlayingViewModel"
         Width="440"
-        Height="136"
+        Height="176"
         WindowStartupLocation="CenterScreen"
         WindowDecorations="None"
         Topmost="True"
@@ -33,13 +33,18 @@
           <Image Source="{Binding Cover}" Stretch="UniformToFill" />
         </Grid>
       </Border>
-      <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
+      <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
         <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold"
                    Foreground="{DynamicResource CreamBrush}" TextTrimming="CharacterEllipsis" />
         <TextBlock Text="{Binding Artist}" FontSize="12"
                    Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" />
+        <!-- 歌词：当前行 + 下一句，各允许换行两行，尽量不截断 -->
         <TextBlock Text="{Binding CurrentLyricText}" FontSize="12"
-                   Foreground="{DynamicResource ChampagneBrush}" TextTrimming="CharacterEllipsis" />
+                   Foreground="{DynamicResource ChampagneBrush}"
+                   TextWrapping="Wrap" MaxLines="2" />
+        <TextBlock Text="{Binding NextLyricText}" FontSize="11"
+                   Foreground="{DynamicResource MutedDimBrush}"
+                   TextWrapping="Wrap" MaxLines="2" />
       </StackPanel>
       <!-- 信息与播放键之间的小块频谱 -->
       <views:SpectrumView Grid.Column="2"
@@ -68,9 +73,12 @@
     </Grid>
     </Border>
     <!-- 右上角关闭迷你模式 -->
-    <Button Content="✕" FontSize="11" Padding="6,3"
+    <Button Padding="8,6"
             Background="Transparent" Foreground="{DynamicResource MutedBrush}" BorderThickness="0" CornerRadius="6"
             Cursor="Hand" Click="OnOpenMain" ToolTip.Tip="退出迷你模式"
-            HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,11,14,0" />
+            HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,11,14,0">
+      <Path Data="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12Z"
+            Fill="{DynamicResource MutedBrush}" Stretch="Uniform" Width="14" Height="14" />
+    </Button>
   </Grid>
 </Window>

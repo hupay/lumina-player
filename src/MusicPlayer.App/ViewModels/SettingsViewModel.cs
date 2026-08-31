@@ -176,8 +176,42 @@ public sealed partial class SettingsViewModel : ObservableObject
     partial void OnEqHighMidChanged(float value) => ApplyEq();
     partial void OnEqTrebleChanged(float value) => ApplyEq();
 
+    /// <summary>均衡器预设（5 段 60/230/910/3600/14000 Hz 增益）。</summary>
+    public sealed record EqPreset(string Name, float[] Gains);
+
+    public IReadOnlyList<EqPreset> EqPresets { get; } =
+    [
+        new("流行", [-1, 2, 3, 2, -1]),
+        new("古典", [0, 0, 0, 0, -2]),
+        new("摇滚", [4, 3, -2, 3, 4]),
+        new("爵士", [3, 2, -1, 2, 3]),
+        new("电子", [5, 2, -1, 2, 5]),
+        new("平直", [0, 0, 0, 0, 0])
+    ];
+
+    /// <summary>当前选中预设下标（-1 = 自定义）。应用预设时置为对应下标，手动调节时回到 -1。</summary>
+    [ObservableProperty] private int _selectedEqPreset = -1;
+    private bool _applyingPreset;
+
+    partial void OnSelectedEqPresetChanged(int value)
+    {
+        if (value < 0 || value >= EqPresets.Count) return;
+        var g = EqPresets[value].Gains;
+        _applyingPreset = true;
+        EqBass = g[0];
+        EqLowMid = g[1];
+        EqMid = g[2];
+        EqHighMid = g[3];
+        EqTreble = g[4];
+        _applyingPreset = false;
+    }
+
     private void ApplyEq()
     {
+        if (!_applyingPreset && SelectedEqPreset != -1)
+        {
+            SelectedEqPreset = -1; // 手动调节即离开预设
+        }
         var gains = new[] { EqBass, EqLowMid, EqMid, EqHighMid, EqTreble };
         _services.Player.SetEqualizerGains(gains);
 
@@ -193,6 +227,9 @@ public sealed partial class SettingsViewModel : ObservableObject
         EqBass = EqLowMid = EqMid = EqHighMid = EqTreble = 0;
     }
 
+    /// <summary>扫描目录 / 同步等耗时操作进行中（按钮禁用 + 文案提示）。</summary>
+    [ObservableProperty] private bool _isBusy;
+
     [RelayCommand]
     private async Task AddFolderAsync()
     {
@@ -206,14 +243,23 @@ public sealed partial class SettingsViewModel : ObservableObject
             return;
         }
 
-        var result = await Task.Run(() => _services.Scanner.ScanFolder(folder));
-        if (!ScanFolders.Contains(folder))
+        IsBusy = true;
+        Status = "正在扫描导入…";
+        try
         {
-            ScanFolders.Add(folder);
+            var result = await Task.Run(() => _services.Scanner.ScanFolder(folder));
+            if (!ScanFolders.Contains(folder))
+            {
+                ScanFolders.Add(folder);
+            }
+            _services.LibraryWatcher.Watch(folder);
+            await Dispatcher.UIThread.InvokeAsync(_library.Reload);
+            Status = $"扫描完成：{result}，已加入后台监控";
         }
-        _services.LibraryWatcher.Watch(folder);
-        await Dispatcher.UIThread.InvokeAsync(_library.Reload);
-        Status = $"扫描完成：{result}，已加入后台监控";
+        finally
+        {
+            IsBusy = false;
+        }
     }
 
     [RelayCommand]
@@ -329,6 +375,12 @@ public sealed partial class SettingsViewModel : ObservableObject
     public bool HasLanEnabled => LanRulePresent;
     public bool HasLanDeclined => !LanRulePresent && LanDeclinedOnce;
 
+    /// <summary>局域网同步卡片展开状态（默认收起，降低设置页信息密度）。</summary>
+    [ObservableProperty] private bool _lanExpanded;
+
+    [RelayCommand]
+    private void ToggleLanExpanded() => LanExpanded = !LanExpanded;
+
     /// <summary>是否记住了一条可复用的连接（Android 客户端）。</summary>
     public bool HasLanMemory => _services.Lan.HasMemory;
 
@@ -425,6 +477,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         {
             LanRulePresent = _services.Lan.RuleExists();
             LanMessage = msg; // 同步结果只显示在「局域网同步」区（点2）
+            IsBusy = false; // 同步完成/失败均结束"进行中"状态
             OnPropertyChanged(nameof(LanSyncStatus));
             OnPropertyChanged(nameof(HasLanMemory));
             OnPropertyChanged(nameof(CanForgetLanMemory));
@@ -498,8 +551,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     private void SyncNow()
     {
-        _services.Lan.TrySyncNow();
+        if (IsBusy) return;
+        IsBusy = true;
         LanMessage = "正在同步…";
+        _services.Lan.TrySyncNow();
     }
 
     [RelayCommand]

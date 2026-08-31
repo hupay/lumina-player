@@ -24,6 +24,31 @@ public sealed class PlayQueue
     /// <summary>当前歌在 _songs 中的下标；无则 -1。</summary>
     public int CurrentIndexInQueue => HasCurrent ? _order[_position] : -1;
 
+    /// <summary>播放顺序中的歌曲列表（队列面板展示顺序；随机模式即当前随机顺序）。</summary>
+    public IReadOnlyList<Song> OrderedSongs
+    {
+        get
+        {
+            var result = new List<Song>(_order.Count);
+            foreach (var i in _order) result.Add(_songs[i]);
+            return result;
+        }
+    }
+
+    /// <summary>当前曲在播放顺序中的下标；无则 -1。</summary>
+    public int CurrentOrderIndex => HasCurrent ? _position : -1;
+
+    /// <summary>在播放顺序中上移/下移一项（直接交换，不重建播放顺序）。</summary>
+    public void MoveInOrder(int orderIndex, int delta)
+    {
+        if (orderIndex < 0 || orderIndex >= _order.Count) return;
+        var target = orderIndex + delta;
+        if (target < 0 || target >= _order.Count) return;
+        (_order[orderIndex], _order[target]) = (_order[target], _order[orderIndex]);
+        if (_position == orderIndex) _position = target;
+        else if (_position == target) _position = orderIndex;
+    }
+
     /// <summary>整体替换队列，并从 startIndex 指定的歌开始播放（随机模式下该歌置为顺序首位）。</summary>
     public void SetSongs(IReadOnlyList<Song> songs, int startIndex = 0)
     {
