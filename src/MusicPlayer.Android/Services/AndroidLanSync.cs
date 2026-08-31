@@ -483,9 +483,23 @@ public sealed class AndroidLanSync : ILanSync
     /// <summary>统计媒体库按内容 hash 的重复记录数（dry-run；content:// 经 ContentResolver 读字节算 hash）。</summary>
     public int CountDuplicateRecords() => _songs.CountContentDuplicates(HashContentUri);
 
-    /// <summary>按内容 hash 清理媒体库重复记录（同内容只留 1 条，转移引用；content:// 经 ContentResolver 读字节算 hash），返回删除的记录数。</summary>
+    /// <summary>按内容 hash 清理媒体库重复记录（同内容只留 1 条，转移引用；content:// 经 ContentResolver 读流算 hash），返回删除的记录数。</summary>
     public int CleanupDuplicateRecords(Action<int, int>? progress = null)
-        => _songs.DedupeByContentKey(HashContentUri, progress: (c, t) => { ReportProgress("清理", c, t); progress?.Invoke(c, t); });
+    {
+        _hashFailCount = 0;
+        global::Android.Util.Log.Info("MusicPlayerSync", "cleanup-start");
+        var result = _songs.DedupeByContentKey(HashContentUri, progress: (c, t) =>
+        {
+            if (c % 25 == 0 || c == t) global::Android.Util.Log.Info("MusicPlayerSync", $"cleanup {c}/{t}");
+            ReportProgress("清理", c, t);
+            progress?.Invoke(c, t);
+        });
+        global::Android.Util.Log.Info("MusicPlayerSync", $"cleanup-done removed={result} hashFail={_hashFailCount}");
+        return result;
+    }
+
+    /// <summary>hash 失败/超时计数（诊断：看清理有多少文件算不出内容 hash → 无法归组去重）。</summary>
+    private int _hashFailCount;
 
     /// <summary>文件可读则返回内容 hash（流式计算；content:// 经 ContentResolver 读流，单文件超时防卡），不可读返回 null。</summary>
     private string? HashContentUri(string path)
@@ -495,7 +509,7 @@ public sealed class AndroidLanSync : ILanSync
             if (string.IsNullOrEmpty(path)) return null;
             if (path.StartsWith("content:", StringComparison.OrdinalIgnoreCase))
             {
-                return HashContentStream(path, TimeSpan.FromSeconds(15));
+                return HashContentStream(path, TimeSpan.FromSeconds(5));
             }
             return HashFileStream(path);
         }
@@ -512,10 +526,22 @@ public sealed class AndroidLanSync : ILanSync
                 using var input = _context.ContentResolver!.OpenInputStream(global::Android.Net.Uri.Parse(contentUri)!)!;
                 return AudioKeyGen.FromStream(input);
             }
-            catch { return null; }
+            catch (Exception ex)
+            {
+                Interlocked.Increment(ref _hashFailCount);
+                global::Android.Util.Log.Warn("MusicPlayerSync", $"hash-fail {contentUri} :: {ex.GetType().Name}:{ex.Message}");
+                return null;
+            }
         });
         // 超时即放弃等待（该任务留在后台直到结束，不再阻塞清理）
-        return Task.WhenAny(t, Task.Delay(timeout)).GetAwaiter().GetResult() == t ? t.Result : null;
+        var done = Task.WhenAny(t, Task.Delay(timeout)).GetAwaiter().GetResult() == t;
+        if (!done)
+        {
+            Interlocked.Increment(ref _hashFailCount);
+            global::Android.Util.Log.Warn("MusicPlayerSync", $"hash-timeout {contentUri}");
+            return null;
+        }
+        return t.Result; // t 抛异常时此处抛 AggregateException，由 HashContentUri 外层 catch 兜住
     }
 
     /// <summary>普通文件流式计算内容 hash。</summary>

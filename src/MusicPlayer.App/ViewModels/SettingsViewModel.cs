@@ -648,6 +648,11 @@ public sealed partial class SettingsViewModel : ObservableObject
                 : okFiles ? $"已删除 {names.Count} 个重复文件" : "未发现可清理的重复";
             _library.Reload(); // 记录已删，刷新媒体库
         }
+        catch (Exception ex)
+        {
+            // 失败原因显示出来，不再静默（AsyncRelayCommand 默认会吞异常，用户看不到结果）
+            CleanStatus = "清理失败：" + ex.Message;
+        }
         finally
         {
             DuplicateNames = null;
