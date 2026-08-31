@@ -614,11 +614,18 @@ public sealed class AndroidLanSync : ILanSync
             foreach (var g in items.GroupBy(x => x.Sha))
             {
                 if (g.Count() <= 1) continue;
-                // 只删"未被引用"的重复文件；被引用的永远保留（避免库引用悬空）
-                var unreferenced = g.Where(x => !x.Referenced).ToList();
-                if (unreferenced.Count == 0) continue;
-                var keep = unreferenced.OrderBy(x => x.Name.Length).First();
-                toDelete.AddRange(unreferenced.Where(x => x.Name != keep.Name).Select(x => x.Name));
+                var referenced = g.Where(x => x.Referenced).ToList();
+                if (referenced.Count > 0)
+                {
+                    // 有被在库引用的文件 → 删**所有**未被引用的重复文件（保留被引用的；原逻辑把唯一未引用当 keep 漏删）
+                    toDelete.AddRange(g.Where(x => !x.Referenced).Select(x => x.Name));
+                }
+                else
+                {
+                    // 全部未被引用 → 保留最短名兜底，删其余
+                    var keep = g.OrderBy(x => x.Name.Length).First();
+                    toDelete.AddRange(g.Where(x => x.Name != keep.Name).Select(x => x.Name));
+                }
             }
             return toDelete;
         }
