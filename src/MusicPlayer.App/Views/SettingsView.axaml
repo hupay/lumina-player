@@ -213,7 +213,7 @@
               </StackPanel>
               <TextBlock Text="首次开启会弹系统授权（UAC），同意后手机即可连接；拒绝后可再次开启。"
                          FontSize="11" Foreground="{DynamicResource MutedDimBrush}" TextWrapping="Wrap" />
-              <Button Content="清理重复文件" Padding="12,5" HorizontalAlignment="Left"
+              <Button Content="清理重复" Padding="12,5" HorizontalAlignment="Left"
                       Command="{Binding ScanDuplicatesCommand}" />
               <!-- 连接地址：复制到手机粘贴连接（带校验 key，30 分钟有效） -->
               <StackPanel Spacing="6">
@@ -457,28 +457,10 @@
               <Button Content="移除记忆" Padding="10,5" IsVisible="{Binding CanForgetLanMemory}"
                       Command="{Binding ForgetLanMemoryCommand}" />
             </WrapPanel>
-            <Button Content="清理重复文件" Padding="12,5" HorizontalAlignment="Left"
+            <Button Content="清理重复" Padding="12,5" HorizontalAlignment="Left"
                     Command="{Binding ScanDuplicatesCommand}" />
             <TextBlock Text="请先确保电脑端已开启局域网同步；手机无需额外授权。"
                        FontSize="11" Foreground="{DynamicResource MutedDimBrush}" TextWrapping="Wrap" />
-            <StackPanel Spacing="8">
-              <Button Content="扫描连接（广播不可达时）" Padding="12,5"
-                      Command="{Binding RequestScanCommand}"
-                      ToolTip.Tip="电脑与手机在同一 WiFi 但自动发现失败（AP/客户端隔离）时，扫描本网段主动查找" />
-              <Border Background="{DynamicResource InkRaisedBrush}" CornerRadius="8"
-                      BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1"
-                      Padding="12" IsVisible="{Binding IsConfirmScan}">
-                <StackPanel Spacing="8">
-                  <TextBlock Text="将扫描本网段（254 台主机）查找电脑，耗时应为几秒。是否继续？"
-                             FontSize="11" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
-                  <StackPanel Orientation="Horizontal" Spacing="8">
-                    <Button Theme="{StaticResource ChampagneButton}" Content="扫描" Padding="10,4"
-                            Command="{Binding ConfirmScanCommand}" />
-                    <Button Content="取消" Padding="10,4" Command="{Binding CancelScanCommand}" />
-                  </StackPanel>
-                </StackPanel>
-              </Border>
-            </StackPanel>
             <!-- 或粘贴电脑端连接地址（带校验 key，key 已持久化永久有效） -->
             <StackPanel Spacing="6">
               <TextBlock Text="或粘贴电脑端「连接地址」" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" />
@@ -541,7 +523,7 @@
               Padding="20" BoxShadow="0 12 40 0 #88000000">
         <StackPanel Spacing="14">
           <TextBlock Text="清理重复文件" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource CreamBrush}" />
-          <TextBlock Text="{Binding DuplicateCount, StringFormat='发现 {0} 个重复文件（同一内容多份），将保留规范名并删除其余。确认删除？'}"
+          <TextBlock Text="{Binding DuplicateSummaryText}"
                      FontSize="13" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
           <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
             <Button Content="取消" Padding="14,6" Command="{Binding CancelDeleteDuplicatesCommand}" />

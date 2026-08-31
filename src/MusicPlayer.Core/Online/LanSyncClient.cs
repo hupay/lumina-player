@@ -55,22 +55,10 @@ public sealed class LanSyncClient
     private string AppendAccess(string url)
         => _accessParams.Length == 0 ? url : url + (url.Contains('?') ? "&" : "?") + _accessParams;
 
-    /// <summary>
-    /// 发现 PC：默认只监听 UDP 广播（被动、不主动探测，无弹窗）；
-    /// 广播不可达且 <paramref name="allowScan"/> 为 true 时才回退子网扫描（主动扫网段需用户确认后由 UI 决定）。
-    /// </summary>
-    public async Task<string?> DiscoverAsync(int timeoutMs = 3000, bool allowScan = false, CancellationToken ct = default)
+    /// <summary>发现 PC：仅监听 UDP 广播（被动、不主动探测，无弹窗）。广播不可达时提示用户用"粘贴连接"。</summary>
+    public async Task<string?> DiscoverAsync(int timeoutMs = 3000, CancellationToken ct = default)
     {
-        // 1) 先试 UDP 广播发现（同网段广播可达时最快）；窗口拉长到 4s 匹配 PC 每 1s 广播，保证命中
-        var fromBroadcast = await DiscoverByBroadcastAsync(Math.Min(timeoutMs, 4000), ct);
-        if (fromBroadcast is not null) return fromBroadcast;
-
-        // 2) 广播不可达 → 仅当用户明确允许扫描时才主动扫网段，否则不静默打扰/挨扫
-        return allowScan ? await DiscoverByScanAsync(timeoutMs, ct) : null;
-    }
-
-    private static async Task<string?> DiscoverByBroadcastAsync(int timeoutMs, CancellationToken ct)
-    {
+        // 监听 UDP 广播发现（同网段广播可达时最快）；窗口拉长到 4s 匹配 PC 每 1s 广播，保证命中
         using var udp = new UdpClient();
         udp.Client.Bind(new IPEndPoint(IPAddress.Any, DiscoverPort));
         var end = DateTime.UtcNow.AddMilliseconds(timeoutMs);
@@ -94,58 +82,6 @@ public sealed class LanSyncClient
             catch (OperationCanceledException) { break; }
         }
         return null;
-    }
-
-    /// <summary>
-    /// 主动扫描本机 IPv4 所在 /24（254 台）找 PC /hello，响应即返回（并发扫描，快速）。
-    /// 属于"扫网段"，需用户确认后由 UI 调用（勿静默触发）。
-    /// </summary>
-    public async Task<string?> DiscoverByScanAsync(int timeoutMs, CancellationToken ct = default)
-    {
-        var prefix = LocalPrefix();
-        if (prefix is null) return null;
-
-        var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        cts.CancelAfter(timeoutMs);
-        var http = new HttpClient { Timeout = TimeSpan.FromMilliseconds(400) };
-
-        var tasks = new List<Task<string?>>();
-        for (var i = 1; i <= 254; i++)
-        {
-            var ip = $"{prefix}.{i}";
-            tasks.Add(Task.Run(async () =>
-            {
-                try
-                {
-                    using var resp = await http.GetAsync($"http://{ip}:{LanSyncProtocol.WebPort}/hello", cts.Token);
-                    if (resp.IsSuccessStatusCode)
-                    {
-                        return $"http://{ip}:{LanSyncProtocol.WebPort}";
-                    }
-                }
-                catch { }
-                return null;
-            }, cts.Token));
-        }
-
-        // 任一命中即返回
-        while (tasks.Count > 0)
-        {
-            var done = await Task.WhenAny(tasks);
-            tasks.Remove(done);
-            var r = await done;
-            if (r is not null) return r;
-        }
-        return null;
-    }
-
-    /// <summary>本机 IPv4 所在 /24 前缀；拿不到则 null。</summary>
-    private static string? LocalPrefix()
-    {
-        var ip = LanSyncProtocol.ResolveLocalIPv4();
-        if (ip is null) return null;
-        var parts = ip.Split('.');
-        return parts.Length == 4 ? $"{parts[0]}.{parts[1]}.{parts[2]}" : null;
     }
 
     /// <summary>本机局域网 IPv4 候选（含排除本地/IPv6），见 <see cref="LanSyncProtocol.ResolveLocalIPv4All"/>。</summary>

@@ -8,11 +8,8 @@ public interface ILanSync
     /// <summary>入站放行规则当前是否存在（Windows）/服务是否启用（Android）。</summary>
     bool RuleExists();
 
-    /// <summary>
-    /// 尝试开启（Windows 提权添规则弹 UAC；拒绝返回 false 但不锁死，可重试）。
-    /// <paramref name="allowScan"/>：广播不可达时是否主动扫描本网段（需用户确认后由 UI 传入）。
-    /// </summary>
-    bool TryEnable(bool allowScan = false);
+    /// <summary>尝试开启（Windows 提权添规则弹 UAC；拒绝返回 false 但不锁死，可重试）。发现方式仅 UDP 广播 + 粘贴地址。</summary>
+    bool TryEnable();
 
     /// <summary>对端描述（Windows=已连接的手机；Android=所连的电脑），空表示暂无，用于设置页"已连接"。</summary>
     string PeerSummary { get; }
@@ -35,7 +32,13 @@ public interface ILanSync
     /// <summary>清除记忆的连接（地址/key/对端显示名）并停用（Windows 服务端空实现）。</summary>
     void ForgetMemory();
 
-    /// <summary>扫描同步下载目录的重复文件（同一内容 hash 多份），返回应删除的文件名（每组保留最短名，其余待删）。</summary>
+    /// <summary>统计媒体库按内容 hash 的重复记录数（dry-run，不修改），供"清理重复"预览。</summary>
+    int CountDuplicateRecords();
+
+    /// <summary>按内容 hash 清理媒体库重复记录（同一内容只留 1 条，转移引用），返回删除的记录数。</summary>
+    int CleanupDuplicateRecords();
+
+    /// <summary>扫描同步下载目录的重复文件（同一内容 hash 多份，跳过仍被在库歌曲引用的文件），返回应删除的文件名。</summary>
     IReadOnlyList<string> ScanSyncDuplicates();
 
     /// <summary>按文件名删除同步下载目录的重复文件，返回是否成功。</summary>

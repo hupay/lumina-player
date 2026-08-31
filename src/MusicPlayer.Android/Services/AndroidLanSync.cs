@@ -65,7 +65,7 @@ public sealed class AndroidLanSync : ILanSync
                 if (baseUrl is null)
                 {
                     _client.ClearAccessKey();
-                    baseUrl = await _client.DiscoverAsync(4000, allowScan: false);
+                    baseUrl = await _client.DiscoverAsync(4000);
                 }
                 if (baseUrl is null)
                 {
@@ -138,14 +138,14 @@ public sealed class AndroidLanSync : ILanSync
     /// <summary>结束同步，释放占用。</summary>
     private void EndSync() => Interlocked.Exchange(ref _syncing, 0);
 
-    public bool TryEnable(bool allowScan = false)
+    public bool TryEnable()
     {
         if (!TryBeginSync())
         {
             SyncStateChanged?.Invoke(false, "正在同步中，请稍候…");
             return true; // 已触发过，勿重复执行（点2）
         }
-        // 后台异步执行（记忆→发现 + 同步），避免阻塞主线程导致 ANR；立即返回表示"已触发"
+        // 后台异步执行（记忆→广播发现 + 同步），避免阻塞主线程导致 ANR；立即返回表示"已触发"
         _ = Task.Run(async () =>
         {
             try
@@ -153,20 +153,17 @@ public sealed class AndroidLanSync : ILanSync
                 var baseUrl = await TryRememberedAsync(); // 优先复用已记住的连接（未过期）
                 if (baseUrl is null)
                 {
-                    _client.ClearAccessKey(); // 自动发现/扫描不携带手动 key
-                    baseUrl = await _client.DiscoverAsync(4000, allowScan);
+                    _client.ClearAccessKey(); // 自动广播发现不携带手动 key
+                    baseUrl = await _client.DiscoverAsync(4000);
                 }
                 if (baseUrl is null)
                 {
                     _settings.Set("lan_sync_enabled", "0");
                     var ipInfo = LanSyncClient.DescribeLocalIPv4(); // 展示本机 IP，便于判断是否用了对的网段
-                    var msg = allowScan
-                        ? $"扫描本网段未发现电脑（{ipInfo}）"
-                        : $"未发现电脑（广播不可达，{ipInfo}）";
+                    var msg = $"未发现电脑（广播不可达，{ipInfo}）";
                     _syncLog.Add("", "", null, "", "fail", msg);
-                    SyncStateChanged?.Invoke(false, allowScan
-                        ? $"扫描后仍未发现电脑：{ipInfo}。请确认电脑已开启同步且与本机同一 WiFi"
-                        : $"未发现电脑：{ipInfo}。请确认电脑端已开启同步并连同一 WiFi；仍失败可能是 AP/客户端隔离阻挡广播，可点「扫描连接」");
+                    SyncStateChanged?.Invoke(false,
+                        $"未发现电脑：{ipInfo}。请确认电脑端已开启同步并连同一 WiFi；广播不可达（AP/客户端隔离）时请在电脑端复制连接地址，粘贴到下方连接");
                     return;
                 }
                 var peer = await _client.GetPeerInfoAsync(baseUrl);
@@ -280,30 +277,32 @@ public sealed class AndroidLanSync : ILanSync
                 ? new Dictionary<string, LanSongDto>()
                 : pc.Songs.Where(s => s.AudioKey.Length > 0).ToDictionary(s => s.AudioKey, s => s, StringComparer.Ordinal);
 
-            // 本地已有 audio_key（下载去重）
-            var localKeys = _songs.All().Where(s => s.AudioKey.Length > 0).Select(s => s.AudioKey).ToHashSet();
+            // 本地已有内容 hash（下载去重；c: 内容 hash 跨端一致）
+            var localKeys = _songs.All().Where(s => s.AudioKey.Length > 0).Select(s => s.AudioKey).ToHashSet(StringComparer.Ordinal);
 
             // 记录本次涉及的歌曲，供封面/歌词交换
             var downloadedKeys = new List<string>();
             var uploadedKeys = new List<string>();
 
-            // 1) PC 有、本地没有（HaveHere）：下载音频存到公共 Download/MusicPlayer（用户可见），并登记进媒体库
+            // 1) PC 有、本地没有（HaveHere）：下载音频存到公共 Download/MusicPlayer（用户可见），并登记进媒体库。
+            //    以"真实内容 hash"为身份：PC 下发的 key 可能是旧格式（path+size+mtime 派生，跨端对不上导致每次重下），
+            //    下载字节后重算内容 hash → 已入库同内容则丢弃不写盘；文件也按内容 hash 命名 → 去重收敛、不产生重复文件。
             foreach (var key in merge.HaveHere)
             {
-                if (localKeys.Contains(key)) continue; // 已在本地，跳过
                 try
                 {
                     var bytes = await _client.DownloadBytesAsync(baseUrl, key);
-                    if (bytes.Length > 0)
+                    if (bytes.Length == 0) continue;
+                    var realKey = AudioKeyGen.FromContent(bytes); // 真实内容 hash（c: 前缀）
+                    if (localKeys.Contains(realKey)) continue;     // 同内容已入库，丢弃不写盘
+                    metaByKey.TryGetValue(key, out var meta);
+                    var fmt = string.IsNullOrWhiteSpace(meta?.Format) ? "audio" : meta!.Format;
+                    var uri = SaveToPublicDownload($"{realKey}.{fmt}", bytes);
+                    if (uri is not null)
                     {
-                        metaByKey.TryGetValue(key, out var meta);
-                        var fmt = string.IsNullOrWhiteSpace(meta?.Format) ? "audio" : meta!.Format;
-                        var uri = SaveToPublicDownload($"{key}.{fmt}", bytes);
-                        if (uri is not null)
-                        {
-                            UpsertDownloadedSong(key, uri, meta);
-                            downloadedKeys.Add(key);
-                        }
+                        UpsertDownloadedSong(realKey, uri, meta);
+                        localKeys.Add(realKey); // 本次同步内不再重复下载同内容
+                        downloadedKeys.Add(realKey);
                     }
                 }
                 catch { /* 单曲失败跳过 */ }
@@ -470,20 +469,47 @@ public sealed class AndroidLanSync : ILanSync
         }
     }
 
-    /// <summary>清理 Download/MusicPlayer 里同一 hash（DisplayName 前缀 = key.）的重复文件：保留名称最短的、删其余（如旧版留下的 key.audio）。</summary>
-    /// <summary>手动扫描 Download/MusicPlayer 的重复文件（按内容 hash），返回待删文件名（每组保留最短名）。</summary>
+    /// <summary>统计媒体库按内容 hash 的重复记录数（dry-run；content:// 经 ContentResolver 读字节算 hash）。</summary>
+    public int CountDuplicateRecords() => _songs.CountContentDuplicates(HashContentUri);
+
+    /// <summary>按内容 hash 清理媒体库重复记录（同内容只留 1 条，转移引用；content:// 经 ContentResolver 读字节算 hash），返回删除的记录数。</summary>
+    public int CleanupDuplicateRecords() => _songs.DedupeByContentKey(HashContentUri);
+
+    /// <summary>文件可读则返回内容 hash（content:// 经 ContentResolver 读字节），不可读返回 null。</summary>
+    private string? HashContentUri(string path)
+    {
+        try
+        {
+            if (string.IsNullOrEmpty(path)) return null;
+            if (path.StartsWith("content:", StringComparison.OrdinalIgnoreCase))
+            {
+                var bytes = ReadContentBytes(path);
+                return bytes.Length > 0 ? AudioKeyGen.FromContent(bytes) : null;
+            }
+            return System.IO.File.Exists(path) ? AudioKeyGen.FromContent(System.IO.File.ReadAllBytes(path)) : null;
+        }
+        catch { return null; }
+    }
+
+    /// <summary>手动扫描 Download/MusicPlayer 的重复文件（按内容 hash）：
+    /// 同内容多份时，**跳过仍被在库歌曲引用的文件**（避免清理后库引用悬空），其余未引用的重复文件列为待删。</summary>
     public IReadOnlyList<string> ScanSyncDuplicates()
     {
         try
         {
             var resolver = _context.ContentResolver!;
             var uri = global::Android.Provider.MediaStore.Downloads.ExternalContentUri;
-            var projection = new string[] { global::Android.Provider.BaseColumns.Id, global::Android.Provider.MediaStore.IMediaColumns.DisplayName };
+            // 在库歌曲引用的 content:// URI（不删被引用的文件）
+            var referenced = _songs.All()
+                .Where(s => s.FilePath.StartsWith("content:", StringComparison.OrdinalIgnoreCase))
+                .Select(s => s.FilePath)
+                .ToHashSet(StringComparer.Ordinal);
+
+            var projection = new string[] { global::Android.Provider.IBaseColumns.Id, global::Android.Provider.MediaStore.IMediaColumns.DisplayName };
             var selection = global::Android.Provider.MediaStore.IMediaColumns.RelativePath + "=?";
             using var cursor = resolver.Query(uri, projection, selection, new string[] { "Download/MusicPlayer/" }, null);
             if (cursor is null) return [];
-            var items = new List<(string Name, string Sha)>();
-            var nameById = new Dictionary<string, (long Id, string Name)>();
+            var items = new List<(string Name, string Sha, bool Referenced)>();
             while (cursor.MoveToNext())
             {
                 var id = cursor.GetLong(0);
@@ -491,14 +517,22 @@ public sealed class AndroidLanSync : ILanSync
                 if (name.Length == 0) continue;
                 var bytes = ReadContentFromUri(uri, id);
                 if (bytes.Length == 0) continue;
-                var sha = LanSyncProtocol.Sha256Hex(bytes);
-                items.Add((name, sha));
-                nameById[name] = (id, name);
+                var fileUri = global::Android.Content.ContentUris.WithAppendedId(uri, id).ToString() ?? "";
+                items.Add((name, LanSyncProtocol.Sha256Hex(bytes), referenced.Contains(fileUri)));
             }
             if (items.Count == 0) return [];
-            var toDelete = MusicPlayer.Core.MediaLibrary.DuplicateCleaner.FindLongestDuplicates(items);
-            // 去掉无 id 映射的（兜底，理论上都有）
-            return toDelete.Where(n => nameById.ContainsKey(n)).ToList();
+
+            var toDelete = new List<string>();
+            foreach (var g in items.GroupBy(x => x.Sha))
+            {
+                if (g.Count() <= 1) continue;
+                // 只删"未被引用"的重复文件；被引用的永远保留（避免库引用悬空）
+                var unreferenced = g.Where(x => !x.Referenced).ToList();
+                if (unreferenced.Count == 0) continue;
+                var keep = unreferenced.OrderBy(x => x.Name.Length).First();
+                toDelete.AddRange(unreferenced.Where(x => x.Name != keep.Name).Select(x => x.Name));
+            }
+            return toDelete;
         }
         catch { return []; }
     }

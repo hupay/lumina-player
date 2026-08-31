@@ -417,19 +417,19 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void EnableLanSync() => RunEnable(scan: false);
+    private void EnableLanSync() => RunEnable();
 
-    /// <summary>执行开启（scan=广播不可达时是否主动扫描本网段；仅由「扫描连接」二次确认后传入 true）。</summary>
-    private void RunEnable(bool scan)
+    /// <summary>执行开启：发现方式仅 UDP 广播 + 粘贴地址（已去掉子网扫描）。</summary>
+    private void RunEnable()
     {
-        var ok = _services.Lan.TryEnable(scan);
+        var ok = _services.Lan.TryEnable();
         if (ok)
         {
             LanDeclinedOnce = false;
             _services.Settings.Set("lan_sync_declined", "0");
             LanRulePresent = true;
             LanMessage = MusicPlayer.App.App.IsMobile
-                ? (scan ? "已开启，正在扫描本网段并连接…" : "已开启，正在连接电脑…")
+                ? "已开启，正在连接电脑…"
                 : $"已开启（端口 {LanPort}，手机可发现连接）";
             // 开启期间周期刷新状态：手机/客户端连上后，PC 的"已连接 N 台手机"能实时更新
             _ = RefreshLanStatusLoop();
@@ -484,22 +484,6 @@ public sealed partial class SettingsViewModel : ObservableObject
             RefreshSyncLogs();
         });
     }
-
-    // ============ 扫描连接（广播不可达时的手动回退；扫网段需用户确认） ============
-    [ObservableProperty] private bool _isConfirmScan;
-
-    [RelayCommand]
-    private void RequestScan() => IsConfirmScan = true;
-
-    [RelayCommand]
-    private void ConfirmScan()
-    {
-        IsConfirmScan = false;
-        RunEnable(scan: true);
-    }
-
-    [RelayCommand]
-    private void CancelScan() => IsConfirmScan = false;
 
     // ============ 连接地址（PC 生成可复制、带 key/有效期；手机粘贴连接） ============
     /// <summary>PC 端可复制的连接地址（含校验 key，30 分钟有效，多 IP 每行一个）；手机端为空。</summary>
@@ -569,46 +553,62 @@ public sealed partial class SettingsViewModel : ObservableObject
         LanMessage = "已移除记忆的连接";
     }
 
-    // ============ 清理同步下载目录重复文件（手动：扫描→确认→删除，不自动删，点3） ============
+    // ============ 清理重复（按内容 hash：媒体库记录 + 同步下载目录文件；手动扫描→确认→清理，不自动删） ============
     [ObservableProperty] private bool _isConfirmDuplicate;
     [ObservableProperty] private IReadOnlyList<string>? _duplicateNames;
+    [ObservableProperty] private int _duplicateRecordCount;
 
-    public int DuplicateCount => DuplicateNames?.Count ?? 0;
+    public int DuplicateCount => (DuplicateNames?.Count ?? 0) + DuplicateRecordCount;
+
+    public string DuplicateSummaryText => DuplicateRecordCount > 0
+        ? $"发现重复：媒体库 {DuplicateRecordCount} 条记录、下载目录 {DuplicateNames?.Count ?? 0} 个文件（同一内容多份，各保留一份）。确认清理？"
+        : $"发现 {DuplicateNames?.Count ?? 0} 个重复文件（同一内容多份，各保留一份）。确认清理？";
 
     [RelayCommand]
     private async Task ScanDuplicatesAsync()
     {
-        LanMessage = "正在扫描重复文件…";
+        LanMessage = "正在扫描重复…";
         var dups = await Task.Run(() => _services.Lan.ScanSyncDuplicates());
+        var records = await Task.Run(() => _services.Lan.CountDuplicateRecords());
         DuplicateNames = dups;
+        DuplicateRecordCount = records;
         OnPropertyChanged(nameof(DuplicateCount));
-        if (dups.Count == 0)
+        OnPropertyChanged(nameof(DuplicateSummaryText));
+        if (DuplicateCount == 0)
         {
-            LanMessage = "未发现重复文件";
+            LanMessage = "未发现重复";
             return;
         }
-        IsConfirmDuplicate = true; // 弹窗：发现 N 个，需确认才删
+        IsConfirmDuplicate = true; // 弹窗：发现 N 个，需确认才清理
     }
 
     [RelayCommand]
     private void ConfirmDeleteDuplicates()
     {
-        if (DuplicateNames is { Count: > 0 } names)
-        {
-            var ok = _services.Lan.DeleteSyncDuplicates(names);
-            LanMessage = ok ? $"已删除 {names.Count} 个重复文件" : "删除失败";
-        }
+        // 1) 先清理媒体库记录（同内容只留一条，转移引用）
+        var removed = _services.Lan.CleanupDuplicateRecords();
+        // 2) 再扫描并删除"不被任何在库记录引用"的重复文件（在去重后进行，避免误删保留项）
+        var names = _services.Lan.ScanSyncDuplicates();
+        var okFiles = names.Count > 0 && _services.Lan.DeleteSyncDuplicates(names);
+        LanMessage = removed > 0
+            ? $"已清理：媒体库 {removed} 条重复记录" + (okFiles ? $"，下载目录 {names.Count} 个重复文件" : "")
+            : okFiles ? $"已删除 {names.Count} 个重复文件" : "未发现可清理的重复";
         DuplicateNames = null;
+        DuplicateRecordCount = 0;
         IsConfirmDuplicate = false;
         OnPropertyChanged(nameof(DuplicateCount));
+        OnPropertyChanged(nameof(DuplicateSummaryText));
+        _library.Reload(); // 记录已删，刷新媒体库
     }
 
     [RelayCommand]
     private void CancelDeleteDuplicates()
     {
         DuplicateNames = null;
+        DuplicateRecordCount = 0;
         IsConfirmDuplicate = false;
         OnPropertyChanged(nameof(DuplicateCount));
+        OnPropertyChanged(nameof(DuplicateSummaryText));
     }
 
     // ============ 数据导出 / 导入（zip，仅元数据+封面，不含歌曲文件） ============

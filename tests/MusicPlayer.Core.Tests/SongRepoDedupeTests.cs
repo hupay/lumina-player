@@ -61,4 +61,47 @@ public class SongRepoDedupeTests
         Assert.Equal(0, songs.DedupeByContentKey());
         Assert.Equal(2, songs.All().Count);
     }
+
+    [Fact]
+    public void CountContentDuplicates_counts_duplicates_without_modifying()
+    {
+        using var temp = new TempDb();
+        var songs = new SongRepo(temp.Db);
+        songs.Upsert(new Song { FilePath = "a.mp3", Title = "A", AudioKey = "c:X", Format = "mp3" });
+        songs.Upsert(new Song { FilePath = "b.mp3", Title = "A", AudioKey = "c:X", Format = "mp3" }); // 同内容
+        songs.Upsert(new Song { FilePath = "c.mp3", Title = "C", AudioKey = "c:Y", Format = "mp3" }); // 唯一
+
+        Assert.Equal(1, songs.CountContentDuplicates());
+        Assert.Equal(3, songs.All().Count); // dry-run，不改库
+    }
+
+    [Fact]
+    public void DedupeByContentKey_with_content_hasher_merges_unreadable_rows()
+    {
+        using var temp = new TempDb();
+        var songs = new SongRepo(temp.Db);
+        // content:// 路径在 Core 的 File API 下读不到（模拟 Android content:// 行），
+        // 但提供内容 hasher 后能按真实内容 hash 归并 → 两条合一条
+        var sha = MusicPlayer.Core.Models.AudioKeyGen.FromContent(System.Text.Encoding.UTF8.GetBytes("same-bytes"));
+        songs.Upsert(new Song { FilePath = "content://media/external/downloads/1", Title = "A", AudioKey = "legacy-key-1", Format = "flac" });
+        songs.Upsert(new Song { FilePath = "content://media/external/downloads/2", Title = "A", AudioKey = "legacy-key-2", Format = "flac" });
+
+        var removed = songs.DedupeByContentKey(_ => sha); // 假 hasher：两行都返回同内容 hash
+
+        Assert.Equal(1, removed);
+        Assert.Single(songs.All());
+    }
+
+    [Fact]
+    public void DedupeByContentKey_hasher_null_keeps_unreadable_rows_apart()
+    {
+        using var temp = new TempDb();
+        var songs = new SongRepo(temp.Db);
+        // 无 hasher 且文件读不到（content://）→ 各自独立，不去重（避免误合并）
+        songs.Upsert(new Song { FilePath = "content://media/external/downloads/1", Title = "A", AudioKey = "legacy-key-1", Format = "flac" });
+        songs.Upsert(new Song { FilePath = "content://media/external/downloads/2", Title = "A", AudioKey = "legacy-key-2", Format = "flac" });
+
+        Assert.Equal(0, songs.DedupeByContentKey());
+        Assert.Equal(2, songs.All().Count);
+    }
 }

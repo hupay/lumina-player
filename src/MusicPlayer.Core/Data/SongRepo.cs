@@ -198,19 +198,13 @@ public sealed class SongRepo(Database db)
     /// 按内容 key（"c:" 前缀）去重：同一首歌多份记录（旧库遗留/跨端不一致导致）只保留一份，
     /// 把重复项的歌单条目/播放历史/歌词转移到保留项，再删除。返回删除的重复数。
     /// 保留项：优先"非 sync 目录且文件存在"，其次路径更短的，最后任意。
+    /// <paramref name="contentHasher"/>：对非 c: 前缀的行提供内容 hash（Android 的 content:// 需经 ContentResolver 读字节；默认用 File）。
     /// </summary>
-    public int DedupeByContentKey()
+    public int DedupeByContentKey(Func<string, string?>? contentHasher = null)
     {
         // 以"内容 hash"为归并键：c: 前缀直接用其 key；旧格式 key（未迁移）的文件若可读则重算内容 hash 并入同组，
         // 这样"已迁移的 c: 拷贝"与"旧 key 的同内容拷贝"会被归到一起删成一份。
-        var byHash = new Dictionary<string, List<Song>>(StringComparer.Ordinal);
-        foreach (var s in All())
-        {
-            var key = s.AudioKey.StartsWith("c:", StringComparison.Ordinal) ? s.AudioKey : TryContentHash(s.FilePath);
-            if (key is null) key = "legacy:" + s.Id; // 读不到内容（content:// / 文件缺失）各自独立
-            if (!byHash.TryGetValue(key, out var list)) byHash[key] = list = new List<Song>();
-            list.Add(s);
-        }
+        var byHash = GroupByContentHash(contentHasher);
 
         int removed = 0;
         using var conn = db.Open();
@@ -232,6 +226,29 @@ public sealed class SongRepo(Database db)
         }
         tx.Commit();
         return removed;
+    }
+
+    /// <summary>按内容 hash 统计重复记录数（dry-run，不修改），供"清理重复"预览。</summary>
+    public int CountContentDuplicates(Func<string, string?>? contentHasher = null)
+    {
+        var byHash = GroupByContentHash(contentHasher);
+        return byHash.Values.Sum(g => Math.Max(0, g.Count - 1));
+    }
+
+    /// <summary>按内容 hash 分组：c: 前缀直接用其 key；否则经 contentHasher 或读文件重算；读不到各自独立。</summary>
+    private Dictionary<string, List<Song>> GroupByContentHash(Func<string, string?>? contentHasher)
+    {
+        var byHash = new Dictionary<string, List<Song>>(StringComparer.Ordinal);
+        foreach (var s in All())
+        {
+            var key = s.AudioKey.StartsWith("c:", StringComparison.Ordinal)
+                ? s.AudioKey
+                : contentHasher?.Invoke(s.FilePath) ?? TryContentHash(s.FilePath);
+            if (key is null) key = "legacy:" + s.Id; // 读不到内容（content:// / 文件缺失）各自独立
+            if (!byHash.TryGetValue(key, out var list)) byHash[key] = list = new List<Song>();
+            list.Add(s);
+        }
+        return byHash;
     }
 
     /// <summary>文件可读则返回内容 hash（c: 前缀），不可读（content:// / 缺失）返回 null。</summary>

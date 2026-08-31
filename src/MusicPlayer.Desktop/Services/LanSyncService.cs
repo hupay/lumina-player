@@ -15,6 +15,7 @@ public sealed class LanSyncService : ILanSync
 
     private readonly LanSyncServer _server;
     private readonly string _dataDir;
+    private readonly SongRepo _songs;
 
     /// <summary>Windows 为服务端，无"一次同步"结果事件；空实现以符合 ILanSync（在 UI 程序集订阅，此处从不触发）。</summary>
 #pragma warning disable CS0067 // 事件从不触发，符合接口声明的空实现
@@ -35,6 +36,12 @@ public sealed class LanSyncService : ILanSync
 
     /// <summary>Windows 服务端无客户端记忆可清除。</summary>
     public void ForgetMemory() { }
+
+    /// <summary>统计媒体库按内容 hash 的重复记录数（dry-run）。</summary>
+    public int CountDuplicateRecords() => _songs.CountContentDuplicates(contentHasher: null);
+
+    /// <summary>按内容 hash 清理媒体库重复记录（同内容只留 1 条，转移引用），返回删除的记录数。</summary>
+    public int CleanupDuplicateRecords() => _songs.DedupeByContentKey(contentHasher: null);
 
     /// <summary>扫描 {dataDir}/sync 里内容相同的重复文件，返回待删文件名（每组保留最短名）。</summary>
     public IReadOnlyList<string> ScanSyncDuplicates()
@@ -90,6 +97,7 @@ public sealed class LanSyncService : ILanSync
     {
         _server = new LanSyncServer(songs, playlists, covers, db, dataDir);
         _dataDir = dataDir;
+        _songs = songs;
     }
 
     /// <summary>应用启动时调用：若规则已放行（上次用户已授权）则自动恢复 Web API 服务端。</summary>
@@ -117,8 +125,8 @@ public sealed class LanSyncService : ILanSync
         }
     }
 
-    /// <summary>尝试添加入站规则并启动服务。规则已正确放行则不重复弹 UAC；发现旧端口规则则先删再建。PC 为服务端，忽略 allowScan。</summary>
-    public bool TryEnable(bool allowScan = false)
+    /// <summary>尝试添加入站规则并启动服务。规则已正确放行则不重复弹 UAC；发现旧端口规则则先删再建。</summary>
+    public bool TryEnable()
     {
         // 规则已正确放行：直接启动服务，不再弹 UAC（避免每次开启都授权）
         if (RuleExists())
