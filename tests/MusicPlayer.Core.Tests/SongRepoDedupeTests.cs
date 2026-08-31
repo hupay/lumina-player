@@ -144,6 +144,67 @@ public class SongRepoDedupeTests
     }
 
     [Fact]
+    public void DedupeByContentKey_keeps_keep_lyrics_when_dup_has_lyrics()
+    {
+        using var temp = new TempDb();
+        var songs = new SongRepo(temp.Db);
+        var lyrics = new LyricsRepo(temp.Db);
+        var keep = songs.Upsert(new Song { FilePath = "a.mp3", Title = "A", AudioKey = "c:X", Format = "mp3" });
+        var dup = songs.Upsert(new Song { FilePath = "b.mp3", Title = "A", AudioKey = "c:X", Format = "mp3" });
+        lyrics.Upsert(keep, "keep-lrc", "local");
+        lyrics.Upsert(dup, "dup-lrc", "local"); // 保留项已有歌词 + 重复项也有 → 之前会 UNIQUE 冲突
+
+        var removed = songs.DedupeByContentKey(); // 不应抛异常
+
+        Assert.Equal(1, removed);
+        Assert.Single(songs.All());
+        Assert.Equal("keep-lrc", lyrics.Get(keep)); // 保留保留项歌词
+        Assert.Null(lyrics.Get(dup));               // 重复项歌词已删
+    }
+
+    [Fact]
+    public void DedupeByContentKey_merges_history_same_day()
+    {
+        using var temp = new TempDb();
+        var songs = new SongRepo(temp.Db);
+        var keep = songs.Upsert(new Song { FilePath = "a.mp3", Title = "A", AudioKey = "c:X", Format = "mp3" });
+        var dup = songs.Upsert(new Song { FilePath = "b.mp3", Title = "A", AudioKey = "c:X", Format = "mp3" });
+        InsertHistory(temp.Db, keep, "2026-08-31", 3, 120);
+        InsertHistory(temp.Db, dup, "2026-08-31", 2, 80); // 同一天 → 累加，不冲突
+
+        var removed = songs.DedupeByContentKey();
+
+        Assert.Equal(1, removed);
+        var (count, ms) = GetHistory(temp.Db, keep, "2026-08-31");
+        Assert.Equal(5, count);
+        Assert.Equal(200, ms);
+    }
+
+    private static void InsertHistory(Database db, long songId, string day, int count, long ms)
+    {
+        using var conn = db.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "INSERT INTO play_history(day, song_id, play_count, play_ms) VALUES($d,$s,$c,$m)";
+        cmd.Parameters.AddWithValue("$d", day);
+        cmd.Parameters.AddWithValue("$s", songId);
+        cmd.Parameters.AddWithValue("$c", count);
+        cmd.Parameters.AddWithValue("$m", ms);
+        cmd.ExecuteNonQuery();
+    }
+
+    private static (int Count, long Ms) GetHistory(Database db, long songId, string day)
+    {
+        using var conn = db.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT play_count, play_ms FROM play_history WHERE song_id=$s AND day=$d";
+        cmd.Parameters.AddWithValue("$s", songId);
+        cmd.Parameters.AddWithValue("$d", day);
+        using var r = cmd.ExecuteReader();
+        if (!r.Read()) return (0, 0);
+        return (r.GetInt32(0), r.GetInt64(1));
+    }
+
+    [Fact]
     public void DedupeByContentKey_reports_progress()
     {
         using var temp = new TempDb();

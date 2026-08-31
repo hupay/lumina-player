@@ -330,15 +330,91 @@ public sealed class SongRepo(Database db)
            || path.EndsWith($"{System.IO.Path.DirectorySeparatorChar}sync", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>把某歌单条目/播放历史/歌词转移到另一首歌（去重时保留引用）。</summary>
+    /// <summary>
+    /// 把某歌的歌单条目/播放历史/歌词转移到另一首歌（去重时保留引用）。
+    /// 对唯一约束冲突做安全处理（原 UPDATE 在保留项已有歌词/同日历史时抛 UNIQUE 冲突，曾导致清理失败）：
+    /// 歌词保留项已有则丢弃重复项；播放历史同一天累加；歌单转移后去重同歌单重复行。
+    /// 注意：Microsoft.Data.Sqlite 单语句命令，逐条执行，不可多语句拼接。
+    /// </summary>
     private static void MoveRefs(SqliteConnection conn, long fromId, long toId)
     {
-        foreach (var table in new[] { "playlist_items", "play_history", "lyrics" })
+        // 歌词：PRIMARY KEY(song_id) —— 保留项已有歌词则保留、丢弃转移项；否则转移后删原行
+        using (var lc = conn.CreateCommand())
+        {
+            lc.CommandText = "SELECT COUNT(*) FROM lyrics WHERE song_id=$to";
+            lc.Parameters.AddWithValue("$to", toId);
+            var toHasLyrics = Convert.ToInt32(lc.ExecuteScalar()) > 0;
+            if (toHasLyrics)
+            {
+                using var del = conn.CreateCommand();
+                del.CommandText = "DELETE FROM lyrics WHERE song_id=$from";
+                del.Parameters.AddWithValue("$from", fromId);
+                del.ExecuteNonQuery();
+            }
+            else
+            {
+                using var up = conn.CreateCommand();
+                up.CommandText = "UPDATE lyrics SET song_id=$to WHERE song_id=$from";
+                up.Parameters.AddWithValue("$to", toId);
+                up.Parameters.AddWithValue("$from", fromId);
+                up.ExecuteNonQuery();
+            }
+        }
+
+        // 播放历史：PRIMARY KEY(day, song_id) —— 同一天累加，不同天插入，最后删原行
+        var rows = new List<(string Day, int Count, long Ms)>();
+        using (var q = conn.CreateCommand())
+        {
+            q.CommandText = "SELECT day, play_count, play_ms FROM play_history WHERE song_id=$from";
+            q.Parameters.AddWithValue("$from", fromId);
+            using var r = q.ExecuteReader();
+            while (r.Read()) rows.Add((r.GetString(0), r.GetInt32(1), r.GetInt64(2)));
+        }
+        foreach (var (day, count, ms) in rows)
         {
             using var up = conn.CreateCommand();
-            up.CommandText = $"UPDATE {table} SET song_id=$to WHERE song_id=$from";
+            up.CommandText = "UPDATE play_history SET play_count=play_count+$c, play_ms=play_ms+$m WHERE day=$d AND song_id=$to";
+            up.Parameters.AddWithValue("$c", count);
+            up.Parameters.AddWithValue("$m", ms);
+            up.Parameters.AddWithValue("$d", day);
             up.Parameters.AddWithValue("$to", toId);
-            up.Parameters.AddWithValue("$from", fromId);
-            up.ExecuteNonQuery();
+            if (up.ExecuteNonQuery() == 0)
+            {
+                using var ins = conn.CreateCommand();
+                ins.CommandText = "INSERT INTO play_history(day, song_id, play_count, play_ms) VALUES($d,$to,$c,$m)";
+                ins.Parameters.AddWithValue("$d", day);
+                ins.Parameters.AddWithValue("$to", toId);
+                ins.Parameters.AddWithValue("$c", count);
+                ins.Parameters.AddWithValue("$m", ms);
+                ins.ExecuteNonQuery();
+            }
+        }
+        using (var delH = conn.CreateCommand())
+        {
+            delH.CommandText = "DELETE FROM play_history WHERE song_id=$from";
+            delH.Parameters.AddWithValue("$from", fromId);
+            delH.ExecuteNonQuery();
+        }
+
+        // 歌单条目：转移（无唯一约束），随后去重同歌单指向保留项的重复行（保留 id 较小者）
+        using (var upP = conn.CreateCommand())
+        {
+            upP.CommandText = "UPDATE playlist_items SET song_id=$to WHERE song_id=$from";
+            upP.Parameters.AddWithValue("$to", toId);
+            upP.Parameters.AddWithValue("$from", fromId);
+            upP.ExecuteNonQuery();
+        }
+        using (var dedupe = conn.CreateCommand())
+        {
+            dedupe.CommandText = """
+                DELETE FROM playlist_items WHERE id IN (
+                  SELECT id FROM playlist_items p
+                  WHERE song_id=$to AND EXISTS (
+                    SELECT 1 FROM playlist_items p2
+                    WHERE p2.playlist_id = p.playlist_id AND p2.song_id = p.song_id AND p2.id < p.id))
+                """;
+            dedupe.Parameters.AddWithValue("$to", toId);
+            dedupe.ExecuteNonQuery();
         }
     }
 
