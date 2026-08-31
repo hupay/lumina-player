@@ -202,19 +202,17 @@
               <TextBlock Text="{Binding LanMessage}" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" IsVisible="{Binding LanMessage, Converter={StaticResource NotNullToBool}}" />
               <StackPanel Orientation="Horizontal" Spacing="10">
                 <Button Theme="{StaticResource ChampagneButton}" Content="开启" Padding="12,5"
-                        IsVisible="{Binding HasLanDeclined, Converter={StaticResource InverseBool}}"
+                        IsVisible="{Binding ShowEnableButton}"
                         Command="{Binding EnableLanSyncCommand}" />
                 <Button Theme="{StaticResource ChampagneButton}" Content="重新开启" Padding="12,5"
                         IsVisible="{Binding HasLanDeclined}"
                         Command="{Binding EnableLanSyncCommand}"
                         ToolTip.Tip="上次授权被拒绝，可再次点击重新授权" />
-                <Button Content="关闭" Padding="12,5" IsVisible="{Binding HasLanEnabled}"
+                <Button Theme="{StaticResource ChampagneButton}" Content="断开" Padding="12,5" IsVisible="{Binding HasLanEnabled}"
                         Command="{Binding DisableLanSyncCommand}" />
               </StackPanel>
               <TextBlock Text="首次开启会弹系统授权（UAC），同意后手机即可连接；拒绝后可再次开启。"
                          FontSize="11" Foreground="{DynamicResource MutedDimBrush}" TextWrapping="Wrap" />
-              <Button Content="清理重复" Padding="12,5" HorizontalAlignment="Left"
-                      Command="{Binding ScanDuplicatesCommand}" />
               <!-- 连接地址：复制到手机粘贴连接（带校验 key，30 分钟有效） -->
               <StackPanel Spacing="6">
                 <TextBlock Text="连接地址（复制到手机粘贴）" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" />
@@ -241,6 +239,27 @@
               </ItemsControl>
                 </StackPanel>
               </Grid>
+            </StackPanel>
+          </Border>
+
+          <!-- 清理重复（独立卡片，无需开启同步） -->
+          <Border Background="{DynamicResource InkRaisedBrush}" CornerRadius="14"
+                  BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1"
+                  Padding="20">
+            <StackPanel Spacing="12">
+              <TextBlock Text="清理重复" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource CreamBrush}" />
+              <TextBlock Text="同一内容的歌曲/文件只保留一份；优先保留歌单中引用的文件，其余移出。无需开启同步即可使用。"
+                         FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <Button Content="扫描重复" Padding="12,5" Command="{Binding ScanDuplicatesCommand}"
+                        IsEnabled="{Binding IsCleaning, Converter={StaticResource InverseBool}}" />
+              </StackPanel>
+              <StackPanel Spacing="4" IsVisible="{Binding CleanHasProgress}">
+                <ProgressBar Minimum="0" Maximum="100" Value="{Binding CleanProgressPercent}" Height="4" />
+                <TextBlock Text="{Binding CleanProgressText}" FontSize="11" Foreground="{DynamicResource MutedBrush}" />
+              </StackPanel>
+              <TextBlock Text="{Binding CleanStatus}" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"
+                         IsVisible="{Binding CleanStatus, Converter={StaticResource NotNullToBool}}" />
             </StackPanel>
           </Border>
 
@@ -441,24 +460,27 @@
             <TextBlock Text="{Binding LanSyncStatus}" FontSize="12" Foreground="{DynamicResource ChampagneBrush}" />
             <TextBlock Text="{Binding LanMessage}" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" IsVisible="{Binding LanMessage, Converter={StaticResource NotNullToBool}}" />
             <WrapPanel ItemSpacing="8">
-              <!-- 未连接 -->
+              <!-- 未开启：开启 / 重新开启 -->
               <Button Theme="{StaticResource ChampagneButton}" Content="开启" Padding="12,5"
-                      IsVisible="{Binding HasLanDeclined, Converter={StaticResource InverseBool}}"
+                      IsVisible="{Binding ShowEnableButton}"
                       Command="{Binding EnableLanSyncCommand}" />
               <Button Theme="{StaticResource ChampagneButton}" Content="重新开启" Padding="12,5"
                       IsVisible="{Binding HasLanDeclined}"
                       Command="{Binding EnableLanSyncCommand}"
                       ToolTip.Tip="上次未发现电脑或失败，可再次点击重试" />
-              <!-- 已连接：同步 / 断开连接(保留记忆) / 移除记忆 -->
+              <!-- 已开启：断开(主按钮) / 同步 / 移除记忆 -->
+              <Button Theme="{StaticResource ChampagneButton}" Content="断开" Padding="12,5" IsVisible="{Binding HasLanEnabled}"
+                      Command="{Binding DisableLanSyncCommand}" />
               <Button Content="同步" Padding="10,5" IsVisible="{Binding HasLanEnabled}"
                       Command="{Binding SyncNowCommand}" IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBool}}" />
-              <Button Content="断开连接" Padding="10,5" IsVisible="{Binding HasLanEnabled}"
-                      Command="{Binding DisableLanSyncCommand}" />
               <Button Content="移除记忆" Padding="10,5" IsVisible="{Binding CanForgetLanMemory}"
                       Command="{Binding ForgetLanMemoryCommand}" />
             </WrapPanel>
-            <Button Content="清理重复" Padding="12,5" HorizontalAlignment="Left"
-                    Command="{Binding ScanDuplicatesCommand}" />
+            <!-- 同步进度 -->
+            <StackPanel Spacing="4" IsVisible="{Binding SyncHasProgress}">
+              <ProgressBar Minimum="0" Maximum="100" Value="{Binding SyncProgressPercent}" Height="4" />
+              <TextBlock Text="{Binding SyncProgressText}" FontSize="11" Foreground="{DynamicResource MutedBrush}" />
+            </StackPanel>
             <TextBlock Text="请先确保电脑端已开启局域网同步；手机无需额外授权。"
                        FontSize="11" Foreground="{DynamicResource MutedDimBrush}" TextWrapping="Wrap" />
             <!-- 或粘贴电脑端连接地址（带校验 key，key 已持久化永久有效） -->
@@ -484,6 +506,25 @@
             </ItemsControl>
             </StackPanel>
             </Grid>
+          </StackPanel>
+        </Border>
+
+        <!-- 清理重复（独立卡片，无需开启同步） -->
+        <Border Background="{DynamicResource InkRaisedBrush}" CornerRadius="14"
+                BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1"
+                Padding="16">
+          <StackPanel Spacing="12">
+            <TextBlock Text="清理重复" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource CreamBrush}" />
+            <TextBlock Text="同一内容的歌曲/文件只保留一份；优先保留歌单中引用的文件，其余移出。无需开启同步即可使用。"
+                       FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+            <Button Content="扫描重复" Padding="12,5" HorizontalAlignment="Left"
+                    Command="{Binding ScanDuplicatesCommand}" IsEnabled="{Binding IsCleaning, Converter={StaticResource InverseBool}}" />
+            <StackPanel Spacing="4" IsVisible="{Binding CleanHasProgress}">
+              <ProgressBar Minimum="0" Maximum="100" Value="{Binding CleanProgressPercent}" Height="4" />
+              <TextBlock Text="{Binding CleanProgressText}" FontSize="11" Foreground="{DynamicResource MutedBrush}" />
+            </StackPanel>
+            <TextBlock Text="{Binding CleanStatus}" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"
+                       IsVisible="{Binding HasCleanStatus}" />
           </StackPanel>
         </Border>
 

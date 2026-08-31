@@ -110,6 +110,24 @@ public class SongRepoDedupeTests
     }
 
     [Fact]
+    public void DedupeByContentKey_reports_progress()
+    {
+        using var temp = new TempDb();
+        var songs = new SongRepo(temp.Db);
+        songs.Upsert(new Song { FilePath = "a.mp3", Title = "A", AudioKey = "c:X", Format = "mp3" });
+        songs.Upsert(new Song { FilePath = "b.mp3", Title = "A", AudioKey = "c:X", Format = "mp3" }); // 同组
+        songs.Upsert(new Song { FilePath = "c.mp3", Title = "C", AudioKey = "c:Y", Format = "mp3" }); // 独立组
+
+        var last = (c: -1, t: -1);
+        var calls = 0;
+        songs.DedupeByContentKey(progress: (c, t) => { last = (c, t); calls++; });
+
+        Assert.True(calls >= 1);
+        Assert.Equal(2, last.t); // 3 行按内容 hash 分 2 组 → 总组数 2
+        Assert.Equal(2, last.c); // 结束时报 (total, total)
+    }
+
+    [Fact]
     public void DedupeByContentKey_hasher_null_keeps_unreadable_rows_apart()
     {
         using var temp = new TempDb();

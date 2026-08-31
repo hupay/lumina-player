@@ -132,6 +132,11 @@ public sealed class AndroidLanSync : ILanSync
     /// <summary>同步状态发生变化时通知（UI 线程刷新设置页状态）。</summary>
     public event Action<bool, string>? SyncStateChanged;
 
+    /// <summary>同步/清理进度（阶段名, 当前, 总数），供 UI 进度条；在后台线程触发，UI 侧 marshal。</summary>
+    public event Action<string, int, int>? Progress;
+
+    private void ReportProgress(string stage, int current, int total) => Progress?.Invoke(stage, current, total);
+
     /// <summary>尝试进入同步：仅当空闲时返回 true（防止同步中重复执行，点2）。</summary>
     private bool TryBeginSync() => Interlocked.CompareExchange(ref _syncing, 1, 0) == 0;
 
@@ -287,6 +292,8 @@ public sealed class AndroidLanSync : ILanSync
             // 1) PC 有、本地没有（HaveHere）：下载音频存到公共 Download/MusicPlayer（用户可见），并登记进媒体库。
             //    以"真实内容 hash"为身份：PC 下发的 key 可能是旧格式（path+size+mtime 派生，跨端对不上导致每次重下），
             //    下载字节后重算内容 hash → 已入库同内容则丢弃不写盘；文件也按内容 hash 命名 → 去重收敛、不产生重复文件。
+            var haveTotal = merge.HaveHere.Count;
+            var haveDone = 0;
             foreach (var key in merge.HaveHere)
             {
                 try
@@ -306,11 +313,14 @@ public sealed class AndroidLanSync : ILanSync
                     }
                 }
                 catch { /* 单曲失败跳过 */ }
+                ReportProgress("下载", ++haveDone, haveTotal);
             }
 
             // 2) PC 缺、本地有（MissingHere）：上传音频文件（content:// 用 ContentResolver 读；普通文件用 File）。
             //    按 key 去重：同 key 多行只传一次，避免 "key (1).ext" 重复行又同步回 PC（点3）
             var uploadedSet = new HashSet<string>(StringComparer.Ordinal);
+            var missTotal = merge.MissingHere.Count;
+            var missDone = 0;
             foreach (var key in merge.MissingHere)
             {
                 if (!uploadedSet.Add(key)) continue;
@@ -326,6 +336,7 @@ public sealed class AndroidLanSync : ILanSync
                     await _client.UploadAsync(baseUrl, key, raw);
                     uploadedKeys.Add(key);
                 }
+                ReportProgress("上传", ++missDone, missTotal);
             }
 
             // 2.5) 封面/歌词双向：下载端对端有而本地缺则拉；上传端本地有则推（减少重复调在线服务，点2）
@@ -473,7 +484,8 @@ public sealed class AndroidLanSync : ILanSync
     public int CountDuplicateRecords() => _songs.CountContentDuplicates(HashContentUri);
 
     /// <summary>按内容 hash 清理媒体库重复记录（同内容只留 1 条，转移引用；content:// 经 ContentResolver 读字节算 hash），返回删除的记录数。</summary>
-    public int CleanupDuplicateRecords() => _songs.DedupeByContentKey(HashContentUri);
+    public int CleanupDuplicateRecords(Action<int, int>? progress = null)
+        => _songs.DedupeByContentKey(HashContentUri, progress: (c, t) => { ReportProgress("清理", c, t); progress?.Invoke(c, t); });
 
     /// <summary>文件可读则返回内容 hash（content:// 经 ContentResolver 读字节），不可读返回 null。</summary>
     private string? HashContentUri(string path)

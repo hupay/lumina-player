@@ -20,6 +20,7 @@ public sealed class LanSyncService : ILanSync
     /// <summary>Windows 为服务端，无"一次同步"结果事件；空实现以符合 ILanSync（在 UI 程序集订阅，此处从不触发）。</summary>
 #pragma warning disable CS0067 // 事件从不触发，符合接口声明的空实现
     public event Action<bool, string>? SyncStateChanged;
+    public event Action<string, int, int>? Progress;
 #pragma warning restore CS0067
 
     /// <summary>可粘贴的连接地址（服务端生成，带校验 key/有效期，多 IP 每行一个）。</summary>
@@ -41,7 +42,8 @@ public sealed class LanSyncService : ILanSync
     public int CountDuplicateRecords() => _songs.CountContentDuplicates(contentHasher: null);
 
     /// <summary>按内容 hash 清理媒体库重复记录（同内容只留 1 条，转移引用），返回删除的记录数。</summary>
-    public int CleanupDuplicateRecords() => _songs.DedupeByContentKey(contentHasher: null);
+    public int CleanupDuplicateRecords(Action<int, int>? progress = null)
+        => _songs.DedupeByContentKey(contentHasher: null, progress: (c, t) => { Progress?.Invoke("清理", c, t); progress?.Invoke(c, t); });
 
     /// <summary>扫描 {dataDir}/sync 里内容相同的重复文件，返回待删文件名（每组保留最短名）。</summary>
     public IReadOnlyList<string> ScanSyncDuplicates()

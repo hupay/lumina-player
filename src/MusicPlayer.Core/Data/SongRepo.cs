@@ -200,7 +200,7 @@ public sealed class SongRepo(Database db)
     /// 保留项：优先"非 sync 目录且文件存在"，其次路径更短的，最后任意。
     /// <paramref name="contentHasher"/>：对非 c: 前缀的行提供内容 hash（Android 的 content:// 需经 ContentResolver 读字节；默认用 File）。
     /// </summary>
-    public int DedupeByContentKey(Func<string, string?>? contentHasher = null)
+    public int DedupeByContentKey(Func<string, string?>? contentHasher = null, Action<int, int>? progress = null)
     {
         // 以"内容 hash"为归并键：c: 前缀直接用其 key；旧格式 key（未迁移）的文件若可读则重算内容 hash 并入同组，
         // 这样"已迁移的 c: 拷贝"与"旧 key 的同内容拷贝"会被归到一起删成一份。
@@ -210,10 +210,13 @@ public sealed class SongRepo(Database db)
         var inPlaylist = PlaylistSongIds();
 
         int removed = 0;
+        var total = byHash.Count;
+        var done = 0;
         using var conn = db.Open();
         using var tx = conn.BeginTransaction();
         foreach (var g in byHash.Values)
         {
+            progress?.Invoke(done++, total); // 处理进度（先报当前，再处理该组）
             if (g.Count <= 1) continue;
             var ordered = g
                 .OrderBy(s => inPlaylist.Contains(s.Id) ? 0 : 1)
@@ -233,6 +236,7 @@ public sealed class SongRepo(Database db)
             }
         }
         tx.Commit();
+        progress?.Invoke(total, total); // 完成
         return removed;
     }
 

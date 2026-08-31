@@ -68,6 +68,38 @@ public sealed partial class SettingsViewModel : ObservableObject
 
         // Android 客户端同步完成（成功/失败）即时刷新状态；Windows 服务端不触发（空实现）
         _services.Lan.SyncStateChanged += OnLanSyncStateChanged;
+        // 同步/清理进度（后台线程触发 → marshal 到主线程更新进度条）
+        _services.Lan.Progress += OnProgress;
+    }
+
+    // ============ 同步 / 清理进度（后台线程触发，UI marshal 到主线程） ============
+    [ObservableProperty] private bool _syncHasProgress;
+    [ObservableProperty] private string _syncProgressText = "";
+    [ObservableProperty] private double _syncProgressPercent;
+
+    [ObservableProperty] private bool _cleanHasProgress;
+    [ObservableProperty] private string _cleanProgressText = "";
+    [ObservableProperty] private double _cleanProgressPercent;
+
+    private void OnProgress(string stage, int current, int total)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            var text = total > 0 ? $"{stage} {current}/{total}" : stage;
+            var pct = total > 0 ? (double)current / total * 100 : 0;
+            if (stage == "清理")
+            {
+                CleanHasProgress = current < total;
+                CleanProgressText = text;
+                CleanProgressPercent = pct;
+            }
+            else
+            {
+                SyncHasProgress = current < total;
+                SyncProgressText = text;
+                SyncProgressPercent = pct;
+            }
+        });
     }
 
     public ObservableCollection<string> ScanFolders { get; } = [];
@@ -367,6 +399,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             OnPropertyChanged(nameof(LanSyncStatus));
             OnPropertyChanged(nameof(HasLanEnabled));
             OnPropertyChanged(nameof(HasLanDeclined));
+            OnPropertyChanged(nameof(ShowEnableButton));
             OnPropertyChanged(nameof(CanForgetLanMemory));
             OnPropertyChanged(nameof(HasLanMemory));
         }
@@ -374,6 +407,10 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public bool HasLanEnabled => LanRulePresent;
     public bool HasLanDeclined => !LanRulePresent && LanDeclinedOnce;
+    /// <summary>未开启且未曾拒绝时显示"开启"（已开启时主按钮应为"断开"）。</summary>
+    public bool ShowEnableButton => !LanRulePresent && !LanDeclinedOnce;
+
+    partial void OnLanDeclinedOnceChanged(bool value) => OnPropertyChanged(nameof(ShowEnableButton));
 
     /// <summary>局域网同步卡片展开状态（默认收起，降低设置页信息密度）。</summary>
     [ObservableProperty] private bool _lanExpanded;
@@ -567,7 +604,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     private async Task ScanDuplicatesAsync()
     {
-        LanMessage = "正在扫描重复…";
+        CleanStatus = "正在扫描重复…";
         var dups = await Task.Run(() => _services.Lan.ScanSyncDuplicates());
         var records = await Task.Run(() => _services.Lan.CountDuplicateRecords());
         DuplicateNames = dups;
@@ -576,29 +613,50 @@ public sealed partial class SettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(DuplicateSummaryText));
         if (DuplicateCount == 0)
         {
-            LanMessage = "未发现重复";
+            CleanStatus = "未发现重复";
             return;
         }
+        CleanStatus = $"发现重复：库 {DuplicateRecordCount} 条、文件 {DuplicateNames?.Count ?? 0} 个";
         IsConfirmDuplicate = true; // 弹窗：发现 N 个，需确认才清理
     }
 
+    /// <summary>清理进行中（后台线程跑 hash/去重，避免 ANR）。</summary>
+    [ObservableProperty] private bool _isCleaning;
+
+    /// <summary>清理卡片自己的状态文案（扫描/清理结果），不污染局域网同步区消息。</summary>
+    [ObservableProperty] private string _cleanStatus = "";
+
+    public bool HasCleanStatus => CleanStatus.Length > 0;
+
+    partial void OnCleanStatusChanged(string value) => OnPropertyChanged(nameof(HasCleanStatus));
+
     [RelayCommand]
-    private void ConfirmDeleteDuplicates()
+    private async Task ConfirmDeleteDuplicates()
     {
-        // 1) 先清理媒体库记录（同内容只留一条，转移引用）
-        var removed = _services.Lan.CleanupDuplicateRecords();
-        // 2) 再扫描并删除"不被任何在库记录引用"的重复文件（在去重后进行，避免误删保留项）
-        var names = _services.Lan.ScanSyncDuplicates();
-        var okFiles = names.Count > 0 && _services.Lan.DeleteSyncDuplicates(names);
-        LanMessage = removed > 0
-            ? $"已清理：媒体库 {removed} 条重复记录" + (okFiles ? $"，下载目录 {names.Count} 个重复文件" : "")
-            : okFiles ? $"已删除 {names.Count} 个重复文件" : "未发现可清理的重复";
-        DuplicateNames = null;
-        DuplicateRecordCount = 0;
         IsConfirmDuplicate = false;
-        OnPropertyChanged(nameof(DuplicateCount));
-        OnPropertyChanged(nameof(DuplicateSummaryText));
-        _library.Reload(); // 记录已删，刷新媒体库
+        IsCleaning = true;
+        CleanStatus = "正在清理重复…";
+        try
+        {
+            // 1) 先清理媒体库记录（同内容只留一条，转移引用；后台线程，避免读大文件阻塞主线程）
+            var removed = await Task.Run(() => _services.Lan.CleanupDuplicateRecords());
+            // 2) 再扫描并删除"不被任何在库记录引用"的重复文件（在去重后进行，避免误删保留项）
+            var names = await Task.Run(() => _services.Lan.ScanSyncDuplicates());
+            var okFiles = names.Count > 0 && await Task.Run(() => _services.Lan.DeleteSyncDuplicates(names));
+            CleanStatus = removed > 0
+                ? $"已清理：媒体库 {removed} 条重复记录" + (okFiles ? $"，下载目录 {names.Count} 个重复文件" : "")
+                : okFiles ? $"已删除 {names.Count} 个重复文件" : "未发现可清理的重复";
+            _library.Reload(); // 记录已删，刷新媒体库
+        }
+        finally
+        {
+            DuplicateNames = null;
+            DuplicateRecordCount = 0;
+            CleanHasProgress = false;
+            IsCleaning = false;
+            OnPropertyChanged(nameof(DuplicateCount));
+            OnPropertyChanged(nameof(DuplicateSummaryText));
+        }
     }
 
     [RelayCommand]

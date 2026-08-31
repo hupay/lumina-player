@@ -23,6 +23,9 @@ public interface ILanSync
     /// <summary>同步结果事件（Android 客户端完成后触发；Windows 服务端不触发），供 UI 即时刷新状态。</summary>
     event Action<bool, string>? SyncStateChanged;
 
+    /// <summary>长时间操作进度（阶段名, 当前, 总数；总数 0=不确定），供 UI 进度条。调用方（后台线程）触发，UI 侧需 marshal 到主线程。</summary>
+    event Action<string, int, int>? Progress;
+
     /// <summary>本端是否持有可复用的"记忆连接"（Android 客户端；Windows 服务端恒 false）。</summary>
     bool HasMemory { get; }
 
@@ -36,7 +39,7 @@ public interface ILanSync
     int CountDuplicateRecords();
 
     /// <summary>按内容 hash 清理媒体库重复记录（同一内容只留 1 条，转移引用），返回删除的记录数。</summary>
-    int CleanupDuplicateRecords();
+    int CleanupDuplicateRecords(Action<int, int>? progress = null);
 
     /// <summary>扫描同步下载目录的重复文件（同一内容 hash 多份，跳过仍被在库歌曲引用的文件），返回应删除的文件名。</summary>
     IReadOnlyList<string> ScanSyncDuplicates();
