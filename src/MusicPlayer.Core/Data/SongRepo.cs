@@ -206,13 +206,21 @@ public sealed class SongRepo(Database db)
         // 这样"已迁移的 c: 拷贝"与"旧 key 的同内容拷贝"会被归到一起删成一份。
         var byHash = GroupByContentHash(contentHasher);
 
+        // 保留优先级：**歌单中引用的记录优先**（删非歌单的，避免歌单悬空）> 非 sync 路径 > 路径短 > id
+        var inPlaylist = PlaylistSongIds();
+
         int removed = 0;
         using var conn = db.Open();
         using var tx = conn.BeginTransaction();
         foreach (var g in byHash.Values)
         {
             if (g.Count <= 1) continue;
-            var ordered = g.OrderBy(s => KeepRank(s)).ThenBy(s => s.FilePath.Length).ThenBy(s => s.Id).ToList();
+            var ordered = g
+                .OrderBy(s => inPlaylist.Contains(s.Id) ? 0 : 1)
+                .ThenBy(s => KeepRank(s))
+                .ThenBy(s => s.FilePath.Length)
+                .ThenBy(s => s.Id)
+                .ToList();
             var keep = ordered[0];
             foreach (var dup in ordered.Skip(1))
             {
@@ -226,6 +234,18 @@ public sealed class SongRepo(Database db)
         }
         tx.Commit();
         return removed;
+    }
+
+    /// <summary>任意歌单中引用的歌曲 id 集合（去重时优先保留这些记录）。</summary>
+    private HashSet<long> PlaylistSongIds()
+    {
+        using var conn = db.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT DISTINCT song_id FROM playlist_items";
+        var set = new HashSet<long>();
+        using var r = cmd.ExecuteReader();
+        while (r.Read()) set.Add(r.GetInt64(0));
+        return set;
     }
 
     /// <summary>按内容 hash 统计重复记录数（dry-run，不修改），供"清理重复"预览。</summary>
