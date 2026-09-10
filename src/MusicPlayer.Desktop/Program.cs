@@ -121,7 +121,13 @@ internal static partial class Program
     private static void WirePlatformServices(IClassicDesktopStyleApplicationLifetime lifetime)
     {
         _lifetime = lifetime;
-        var window = (MainWindow)lifetime.MainWindow!;
+
+        // 安卓布局预览模式（MP_PREVIEW_ANDROID=1）：主窗口不是 MainWindow，没有桌面外壳 → 托盘/媒体键不接线
+        if (lifetime.MainWindow is not MainWindow window)
+        {
+            return;
+        }
+
         var player = AppType.Services!.Player;
 
         _tray = new TrayService(window, lifetime);

@@ -57,7 +57,17 @@ public partial class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
-            desktop.MainWindow = new MainWindow();
+            // 开发预览：MP_PREVIEW_ANDROID=1 时改用「安卓外壳」（MainView：含底部导航）当主窗口，
+            // 便于在桌面上复现安卓端布局问题（仅切 IsMobile 换不出外壳）
+            if (AndroidPreviewWindow.IsRequested)
+            {
+                IsMobile = true;
+                desktop.MainWindow = new AndroidPreviewWindow();
+            }
+            else
+            {
+                desktop.MainWindow = new MainWindow();
+            }
             // 退出时保底保存播放历史（位置/队列/播放模式）
             desktop.Exit += (_, _) =>
             {

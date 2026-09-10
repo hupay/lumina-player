@@ -35,6 +35,10 @@ docs/                    设计规划 / 产品一致性 / 待评估受限项
 dotnet test MusicPlayer.slnx -c Release          # 单测
 dotnet build src/MusicPlayer.Desktop -c Debug    # 开发构建
 dotnet run --project src/MusicPlayer.Desktop -c Debug -- --smoke   # 真实音频冒烟
+# 安卓布局预览（开发用）：桌面直接托管安卓外壳 MainView（含底部导航），用于复现/验证安卓 UI 问题；
+# 窗口默认 400×860，可继续拖窄。限制：SAF 目录/图片选择器与托盘/媒体键在预览下不可用。
+MP_PREVIEW_ANDROID=1 dotnet run --project src/MusicPlayer.Desktop   # bash
+$env:MP_PREVIEW_ANDROID='1'; dotnet run --project src/MusicPlayer.Desktop   # PowerShell
 # AOT 发布（需 vswhere 目录在 PATH）：
 export PATH="$PATH:/c/Program Files (x86)/Microsoft Visual Studio/Installer"
 dotnet publish src/MusicPlayer.Desktop -c Release -r win-x64 --self-contained true
