@@ -241,6 +241,38 @@ public class MediaScannerTests
         Assert.Equal("第一行\n第二行", lyrics.Get(id));
     }
 
+    /// <summary>反向补齐：封面文件在 covers 目录、但库里 has_cover=0（历史遗留）→ 扫描时补上标记，专辑卡片才能显示封面。</summary>
+    [Fact]
+    public void Scan_marks_has_cover_when_cover_file_already_exists()
+    {
+        using var temp = new TempDb();
+        using var dir = new TempDir();
+        using var coversDir = new TempDir();
+        var file = Path.Combine(dir.Path, "a.mp3");
+        File.WriteAllText(file, "x");
+        var repo = new SongRepo(temp.Db);
+        var id = repo.Upsert(new Song
+        {
+            FilePath = file,
+            Title = "T",
+            Format = "mp3",
+            SizeBytes = new FileInfo(file).Length,
+            FileModifiedAt = File.GetLastWriteTimeUtc(file),
+            AudioKey = "c:" + new string('b', 16),
+            HasCover = false,
+            CoverSource = SongCoverSource.None
+        });
+        var covers = new CoverRepo(coversDir.Path);
+        covers.Save(id, new byte[] { 1, 2, 3, 4 }, notify: false);   // 文件已在，但库里没标记
+
+        var scanner = new MediaScanner(repo, new DirectoryRepo(temp.Db), new FakeTagReader(),
+            new SystemFileSystem(), covers, null);
+        var result = scanner.ScanFolder(dir.Path);
+
+        Assert.Equal(1, result.Skipped);                 // 文件未变仍走跳过分支
+        Assert.True(repo.GetById(id)!.HasCover);         // 但标记被补上
+    }
+
     [Fact]
     public void Scan_heals_missing_cover_file_for_unchanged_song()
     {

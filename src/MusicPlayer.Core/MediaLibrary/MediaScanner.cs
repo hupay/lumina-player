@@ -56,9 +56,16 @@ public sealed class MediaScanner(
                 && !string.IsNullOrWhiteSpace(prev.Title)
                 && prev.AudioKey.StartsWith("c:", StringComparison.Ordinal))
             {
-                // 存量补齐：封面“有标记但文件缺失”或“尚无歌词”时，重读一次标签把内嵌封面/歌词落盘。
-                // 歌词补齐对确实无内嵌歌词的歌记入 _lyricMissed，避免后续周期扫描反复重读。
-                if (NeedsHeal(prev) && tagReader.Read(file.Path) is { } healedTag)
+                // 存量补齐（两个方向）：
+                // ① 封面文件在、库里却没标记（历史遗留）→ 只补标记，不必重读标签
+                // ② 有封面标记但文件缺失 / 尚无歌词 → 重读一次标签把内嵌封面、歌词补落盘
+                //    （歌词补齐对确实无内嵌歌词的歌记入 _lyricMissed，避免后续周期扫描反复重读）
+                if (covers is not null && !prev.HasCover && covers.Get(prev.Id) is not null)
+                {
+                    prev.HasCover = true;
+                    songs.Upsert(prev);
+                }
+                else if (NeedsHeal(prev) && tagReader.Read(file.Path) is { } healedTag)
                 {
                     PersistExtras(prev.Id, healedTag);
                 }
@@ -103,7 +110,8 @@ public sealed class MediaScanner(
         return new ScanResult(added, updated, skipped, failed);
     }
 
-    /// <summary>跳过分支是否需要重读标签补齐（封面文件缺失 / 尚无歌词）。</summary>
+    /// <summary>跳过分支中需要「重读标签」的那类补齐（有封面标记但文件缺失 / 尚无歌词）。
+    /// 反向的「文件在但没标记」不需要读标签，在 ScanFolder 里直接处理。</summary>
     private bool NeedsHeal(Song s)
         => (s.HasCover && covers is not null && covers.Get(s.Id) is null)
            || (lyrics is not null && !lyrics.Has(s.Id) && !_lyricMissed.Contains(s.Id));
