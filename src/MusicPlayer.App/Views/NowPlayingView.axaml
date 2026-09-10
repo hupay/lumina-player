@@ -94,6 +94,7 @@
               <TextBlock Text="{Binding Text}"
                          FontSize="14"
                          TextWrapping="Wrap"
+                         TextAlignment="Center"
                          Margin="0,3,0,3"
                          Cursor="Hand"
                          Tapped="OnLyricLineTapped" />
@@ -103,6 +104,8 @@
             <Style Selector="ListBoxItem">
               <Setter Property="Foreground" Value="{DynamicResource MutedDimBrush}" />
               <Setter Property="Background" Value="Transparent" />
+              <!-- 撑满宽度，歌词才能整行居中（否则 TextBlock 只有内容宽，TextAlignment 无效） -->
+              <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             </Style>
             <!-- 空行/整行 hover 均不变背景（覆盖全局主题的模板内 Border hover 高亮） -->
             <Style Selector="ListBoxItem:pointerover /template/ Border">
@@ -123,7 +126,7 @@
         <!-- 纯文本歌词（无时间轴）：整段静态展示，不逐行高亮/seek -->
         <ScrollViewer IsVisible="{Binding LyricTextVisible}" MaxHeight="360">
           <TextBlock Text="{Binding PlainLyric}"
-                     FontSize="14" TextWrapping="Wrap"
+                     FontSize="14" TextWrapping="Wrap" TextAlignment="Center"
                      Foreground="{DynamicResource MutedDimBrush}" />
         </ScrollViewer>
 
@@ -238,6 +241,7 @@
               <TextBlock Text="{Binding Text}"
                          FontSize="13"
                          TextWrapping="Wrap"
+                         TextAlignment="Center"
                          Margin="0,3,0,3"
                          Cursor="Hand"
                          Tapped="OnLyricLineTapped" />
@@ -247,6 +251,7 @@
             <Style Selector="ListBoxItem">
               <Setter Property="Foreground" Value="{DynamicResource MutedDimBrush}" />
               <Setter Property="Background" Value="Transparent" />
+              <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             </Style>
             <Style Selector="ListBoxItem:pointerover /template/ Border">
               <Setter Property="Background" Value="Transparent" />
@@ -266,7 +271,7 @@
         <!-- 纯文本歌词（无时间轴）：整段静态展示 -->
         <ScrollViewer Grid.Row="1" IsVisible="{Binding LyricTextVisible}">
           <TextBlock Text="{Binding PlainLyric}"
-                     FontSize="13" TextWrapping="Wrap"
+                     FontSize="13" TextWrapping="Wrap" TextAlignment="Center"
                      Foreground="{DynamicResource MutedDimBrush}" />
         </ScrollViewer>
 
