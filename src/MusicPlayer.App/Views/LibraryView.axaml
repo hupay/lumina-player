@@ -307,6 +307,7 @@
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:EditableSongItem">
                   <Grid ColumnDefinitions="Auto,*,1.1*,70" ColumnSpacing="10"
+                        Background="Transparent"
                         DoubleTapped="OnPlaylistSongDoubleTapped" Tapped="OnPlaylistSongTapped">
                     <CheckBox Grid.Column="0" IsChecked="{Binding InPlaylist}" VerticalAlignment="Center" />
                     <TextBlock Grid.Column="1" Text="{Binding Title}" Foreground="{DynamicResource CreamBrush}" FontSize="13" TextTrimming="CharacterEllipsis" />
@@ -392,6 +393,7 @@
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:EditableSongItem">
                   <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8"
+                        Background="Transparent"
                         DoubleTapped="OnPlaylistSongDoubleTapped" Tapped="OnPlaylistSongTapped">
                     <CheckBox Grid.Column="0" IsChecked="{Binding InPlaylist}" VerticalAlignment="Center" />
                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">

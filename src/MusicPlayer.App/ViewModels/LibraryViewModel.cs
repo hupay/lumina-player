@@ -746,8 +746,15 @@ public sealed partial class LibraryViewModel : ObservableObject
     /// 只有歌单成员行可播——编辑器列的是全库歌曲，非成员不属于该歌单。</summary>
     public void PlayCurrentPlaylistFrom(EditableSongItem? item)
     {
-        if (SelectedPlaylist is not { } playlist || item is null || !item.InPlaylist)
+        if (SelectedPlaylist is not { } playlist || item is null)
         {
+            return;
+        }
+
+        if (!item.InPlaylist)
+        {
+            // 编辑器列的是全库歌曲，非成员不属于该歌单：明确提示，别静默无反应
+            Status = $"「{item.Title}」不在该歌单内，勾选加入后可双击播放";
             return;
         }
 
