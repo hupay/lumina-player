@@ -10,8 +10,12 @@
     <DataTemplate x:Key="AlbumCardTemplate" x:DataType="vm:AlbumItem">
       <Button Background="Transparent" BorderThickness="0" Padding="0" Margin="0,0,14,14" Cursor="Hand"
               Click="OnAlbumClick">
-        <StackPanel Width="158">
-          <Border Width="158" Height="158" CornerRadius="14" ClipToBounds="True"
+        <!-- 尺寸走 MobileSize：桌面 158/圆角 14，移动端 ×0.6 → 95/8.4（同歌手卡：硬编码会在手机 3 列下被裁） -->
+        <StackPanel Width="{Binding ., Converter={StaticResource MobileSize}, ConverterParameter=158}">
+          <Border Width="{Binding ., Converter={StaticResource MobileSize}, ConverterParameter=158}"
+                  Height="{Binding ., Converter={StaticResource MobileSize}, ConverterParameter=158}"
+                  CornerRadius="{Binding ., Converter={StaticResource MobileSize}, ConverterParameter=14}"
+                  ClipToBounds="True"
                   Background="{DynamicResource InkSoftBrush}" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
             <Image Source="{Binding Cover}" Stretch="UniformToFill" />
           </Border>
@@ -26,8 +30,13 @@
     <DataTemplate x:Key="ArtistCardTemplate" x:DataType="vm:ArtistItem">
       <Button Background="Transparent" BorderThickness="0" Padding="0" Margin="0,0,14,14" Cursor="Hand"
               Click="OnArtistClick">
-        <StackPanel Width="150">
-          <Border Width="150" Height="150" CornerRadius="75" ClipToBounds="True"
+        <!-- 尺寸走 MobileSize：桌面 150/圆角 75（正圆），移动端 ×0.6 → 90/45。
+             此前硬编码 150：手机端 3 列单元格仅约 110dp < 150，卡片被裁成"上下圆、左右竖线"的竖条。 -->
+        <StackPanel Width="{Binding ., Converter={StaticResource MobileSize}, ConverterParameter=150}">
+          <Border Width="{Binding ., Converter={StaticResource MobileSize}, ConverterParameter=150}"
+                  Height="{Binding ., Converter={StaticResource MobileSize}, ConverterParameter=150}"
+                  CornerRadius="{Binding ., Converter={StaticResource MobileSize}, ConverterParameter=75}"
+                  ClipToBounds="True"
                   Background="{DynamicResource InkSoftBrush}" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
             <Grid>
               <TextBlock Text="♪" FontSize="48" Foreground="{DynamicResource MutedDimBrush}"
