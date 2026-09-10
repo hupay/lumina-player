@@ -34,4 +34,23 @@ public class SongArtistsTests
         Assert.Equal(["A", "B", "C"], parts);
         Assert.Empty(SongArtists.Split("feat."));
     }
+
+    /// <summary>歌手分组用：额外认 "&amp;"/"＆"（"胡夏&amp;郁可唯" 要分别归到两人名下）。</summary>
+    [Fact]
+    public void SplitCollaborators_handles_ampersand()
+    {
+        Assert.Equal(["胡夏", "郁可唯"], SongArtists.SplitCollaborators("胡夏&郁可唯"));
+        Assert.Equal(["A", "B"], SongArtists.SplitCollaborators("A ＆ B"));          // 全角 &
+        Assert.Equal(["A", "B", "C"], SongArtists.SplitCollaborators("A & B feat. C"));
+        Assert.Equal(["A", "B"], SongArtists.SplitCollaborators("A、B"));            // 与 Split 一致
+        Assert.Empty(SongArtists.SplitCollaborators("   "));
+    }
+
+    /// <summary>显示用：不拆 "&"——乐队名不该被改写成 "Simon feat. Garfunkel"。</summary>
+    [Fact]
+    public void Split_keeps_ampersand_so_display_stays_raw()
+    {
+        Assert.Equal(["Simon & Garfunkel"], SongArtists.Split("Simon & Garfunkel"));
+        Assert.Equal("胡夏&郁可唯", SongArtists.FormatDisplay("胡夏&郁可唯"));
+    }
 }

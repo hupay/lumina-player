@@ -1,5 +1,6 @@
 using System.Globalization;
 using Microsoft.Data.Sqlite;
+using MusicPlayer.Core.Metadata;
 using MusicPlayer.Core.Models;
 
 namespace MusicPlayer.Core.Data;
@@ -102,14 +103,22 @@ public sealed class SongRepo(Database db)
             ReadSong);
     }
 
+    /// <summary>按歌手取歌：命中「合作者拆分后包含该名字」的歌——"胡夏&amp;郁可唯" 同时属于 胡夏 与 郁可唯。</summary>
     public IReadOnlyList<Song> GetByArtist(string artist)
     {
         using var conn = db.Open();
-        return Query(
+        // 先 LIKE 粗筛（少读行），再用拆分明确定义精确匹配（避免 "儿" 命中 "胡夏儿" 这类子串误配）
+        var candidates = Query(
             conn,
-            $"SELECT {Columns} FROM songs WHERE artist=$artist ORDER BY album, track, title",
-            c => c.Parameters.AddWithValue("$artist", artist),
+            $"SELECT {Columns} FROM songs WHERE artist LIKE $q",
+            c => c.Parameters.AddWithValue("$q", $"%{artist}%"),
             ReadSong);
+        return candidates
+            .Where(s => CollaboratorsOf(s.Artist).Any(n => string.Equals(n, artist, StringComparison.OrdinalIgnoreCase)))
+            .OrderBy(s => s.Album, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(s => s.Track ?? int.MaxValue)
+            .ThenBy(s => s.Title, StringComparer.OrdinalIgnoreCase)
+            .ToList();
     }
 
     public IReadOnlyList<Song> GetByPlaylist(long playlistId)
@@ -154,25 +163,49 @@ public sealed class SongRepo(Database db)
             });
     }
 
-    /// <summary>歌手聚合视图。</summary>
+    /// <summary>歌手聚合视图。多人合作（"胡夏&amp;郁可唯"、"A feat. B"…）拆成多条歌手条目，各自都指向这些歌。</summary>
     public IReadOnlyList<Artist> GetArtists()
     {
         using var conn = db.Open();
-        return Query(
+        var rows = Query(
             conn,
-            """
-            SELECT artist, COUNT(*) AS song_count, COUNT(DISTINCT album) AS album_count
-            FROM songs
-            GROUP BY artist
-            ORDER BY artist
-            """,
+            "SELECT artist, album, COUNT(*) FROM songs GROUP BY artist, album",
             _ => { },
-            r => new Artist
+            r => (Artist: r.GetString(0), Album: r.GetString(1), Count: r.GetInt32(2)));
+
+        var songCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var albumSets = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var row in rows)
+        {
+            foreach (var name in CollaboratorsOf(row.Artist))
             {
-                Name = r.GetString(0),
-                SongCount = r.GetInt32(1),
-                AlbumCount = r.GetInt32(2)
-            });
+                songCounts[name] = songCounts.GetValueOrDefault(name) + row.Count;
+                if (!albumSets.TryGetValue(name, out var albums))
+                {
+                    albums = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    albumSets[name] = albums;
+                }
+                albums.Add(row.Album);
+            }
+        }
+
+        return songCounts
+            .OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(p => new Artist
+            {
+                Name = p.Key,
+                SongCount = p.Value,
+                AlbumCount = albumSets[p.Key].Count
+            })
+            .ToList();
+    }
+
+    /// <summary>歌手名 → 用于分组的合作者列表；拆不出时回退原名（空标签保持旧行为，仍出现空名条目）。</summary>
+    private static IReadOnlyList<string> CollaboratorsOf(string artist)
+    {
+        var parts = SongArtists.SplitCollaborators(artist);
+        return parts.Count > 0 ? parts : [artist];
     }
 
     /// <summary>删除歌曲：手动清关联表（歌单条目/播放历史/歌词；covers 文件由 CoverRepo.Delete），老库级联可能未生效，故显式清理。</summary>

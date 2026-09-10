@@ -93,6 +93,38 @@ public class SongRepoTests
         Assert.Equal(2, artist.AlbumCount);
     }
 
+    /// <summary>多人合作的歌手要拆成多条，各自都指向这些歌（"胡夏&amp;郁可唯" → 胡夏、郁可唯）。</summary>
+    [Fact]
+    public void GetArtists_splits_collaborators()
+    {
+        using var temp = new TempDb();
+        var repo = new SongRepo(temp.Db);
+        repo.Upsert(MakeSong(@"1.mp3", album: "AL", artist: "胡夏&郁可唯"));
+        repo.Upsert(MakeSong(@"2.mp3", album: "AL2", artist: "胡夏"));
+
+        var artists = repo.GetArtists();
+
+        var hu = Assert.Single(artists, a => a.Name == "胡夏");
+        Assert.Equal(2, hu.SongCount);
+        Assert.Equal(2, hu.AlbumCount);
+        var yu = Assert.Single(artists, a => a.Name == "郁可唯");
+        Assert.Equal(1, yu.SongCount);
+        Assert.Equal(1, yu.AlbumCount);
+        Assert.DoesNotContain(artists, a => a.Name == "胡夏&郁可唯");
+    }
+
+    [Fact]
+    public void GetByArtist_matches_collaborator_component()
+    {
+        using var temp = new TempDb();
+        var repo = new SongRepo(temp.Db);
+        repo.Upsert(MakeSong(@"1.mp3", artist: "胡夏&郁可唯"));
+
+        Assert.Single(repo.GetByArtist("胡夏"));
+        Assert.Single(repo.GetByArtist("郁可唯"));
+        Assert.Empty(repo.GetByArtist("胡夏&郁可唯"));   // 整串不再是一个歌手条目
+    }
+
     [Fact]
     public void GetByPlaylist_orders_by_position()
     {

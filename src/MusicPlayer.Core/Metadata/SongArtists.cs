@@ -28,6 +28,22 @@ public static class SongArtists
         return $"{parts[0]} feat. {string.Join(", ", parts.Skip(1))}";
     }
 
+    /// <summary>
+    /// 合作者拆分（**仅用于歌手分组**）：在 <see cref="Split"/> 基础上多认 "&amp;"/"＆"，
+    /// 于是 "胡夏&amp;郁可唯" 会分别归到 胡夏、郁可唯 两位歌手名下。
+    /// <para>刻意与显示分开：显示串不拆 "&amp;"——乐队名（如 Simon &amp; Garfunkel）不该被改写成 "Simon feat. Garfunkel"。</para>
+    /// </summary>
+    public static IReadOnlyList<string> SplitCollaborators(string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return [];
+        }
+        return raw.Split(['&', '＆'], StringSplitOptions.RemoveEmptyEntries)
+            .SelectMany(Split)
+            .ToList();
+    }
+
     /// <summary>按连接词/标点拆分并清理（去空白、去空项、去纯 "feat."/"featuring" 残留）。</summary>
     public static IReadOnlyList<string> Split(string raw)
     {
