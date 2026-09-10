@@ -69,7 +69,7 @@
     <!-- 内容 -->
     <Grid Grid.Row="2">
       <!-- 歌曲列表（支持多选批量加入歌单） -->
-      <Border IsVisible="{Binding IsSongsTab}" Background="{DynamicResource InkRaisedBrush}" CornerRadius="14"
+      <Border IsVisible="{Binding ShowSongsPanel}" Background="{DynamicResource InkRaisedBrush}" CornerRadius="14"
               BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
         <Grid RowDefinitions="Auto,*,Auto" RowSpacing="0">
           <TextBox Grid.Row="0" PlaceholderText="搜索歌曲 / 歌手 / 专辑"
@@ -156,7 +156,7 @@
       </Border>
 
       <!-- 专辑卡片墙：桌面 WrapPanel（自然换行）/ 手机 UniformGrid(3)（等分填满，点3） -->
-      <ScrollViewer IsVisible="{Binding IsAlbumsTab}">
+      <ScrollViewer IsVisible="{Binding ShowAlbumsPanel}">
         <Grid>
           <ItemsControl ItemsSource="{Binding Albums}" ItemTemplate="{StaticResource AlbumCardTemplate}"
                         IsVisible="{Binding ., Converter={StaticResource PlatformVisibility}, ConverterParameter=desktop}">
@@ -174,7 +174,7 @@
       </ScrollViewer>
 
       <!-- 歌手卡片：桌面 WrapPanel / 手机 UniformGrid(3) -->
-      <ScrollViewer IsVisible="{Binding IsArtistsTab}">
+      <ScrollViewer IsVisible="{Binding ShowArtistsPanel}">
         <Grid>
           <ItemsControl ItemsSource="{Binding Artists}" ItemTemplate="{StaticResource ArtistCardTemplate}"
                         IsVisible="{Binding ., Converter={StaticResource PlatformVisibility}, ConverterParameter=desktop}">
@@ -192,7 +192,7 @@
       </ScrollViewer>
 
       <!-- 歌单管理（编辑器） -->
-      <Grid IsVisible="{Binding IsPlaylistsTab}">
+      <Grid IsVisible="{Binding ShowPlaylistsPanel}">
       <Grid IsVisible="{Binding ., Converter={StaticResource PlatformVisibility}, ConverterParameter=desktop}"
             ColumnDefinitions="240,*" ColumnSpacing="14">
         <Border Grid.Column="0" Background="{DynamicResource InkRaisedBrush}" CornerRadius="14"

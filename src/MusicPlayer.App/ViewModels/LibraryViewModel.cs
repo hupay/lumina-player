@@ -74,6 +74,7 @@ public sealed partial class LibraryViewModel : ObservableObject
                 OnPropertyChanged(nameof(IsAlbumsTab));
                 OnPropertyChanged(nameof(IsArtistsTab));
                 OnPropertyChanged(nameof(IsPlaylistsTab));
+                NotifyPanels();
             }
         }
     }
@@ -82,6 +83,21 @@ public sealed partial class LibraryViewModel : ObservableObject
     public bool IsAlbumsTab => Tab == 1;
     public bool IsArtistsTab => Tab == 2;
     public bool IsPlaylistsTab => Tab == 3;
+
+    // 面板显隐 = 选中该 tab 且不在详情页。详情页是浮层且左栏透明，
+    // 若底层 tab 内容仍可见就会"没彻底遮罩"透出来（专辑墙/歌曲列表穿到详情页上）。
+    public bool ShowSongsPanel => IsSongsTab && !IsDetail;
+    public bool ShowAlbumsPanel => IsAlbumsTab && !IsDetail;
+    public bool ShowArtistsPanel => IsArtistsTab && !IsDetail;
+    public bool ShowPlaylistsPanel => IsPlaylistsTab && !IsDetail;
+
+    private void NotifyPanels()
+    {
+        OnPropertyChanged(nameof(ShowSongsPanel));
+        OnPropertyChanged(nameof(ShowAlbumsPanel));
+        OnPropertyChanged(nameof(ShowArtistsPanel));
+        OnPropertyChanged(nameof(ShowPlaylistsPanel));
+    }
 
     [RelayCommand]
     private void ShowSongs() { Tab = 0; Status = ""; }
@@ -351,6 +367,7 @@ public sealed partial class LibraryViewModel : ObservableObject
         OnPropertyChanged(nameof(IsDetail));
         OnPropertyChanged(nameof(IsAlbumDetail));
         OnPropertyChanged(nameof(IsArtistDetail));
+        NotifyPanels();
         DetailTitle = title;
         DetailSubtitle = subtitle;
         DetailCover = cover;
@@ -374,6 +391,7 @@ public sealed partial class LibraryViewModel : ObservableObject
         OnPropertyChanged(nameof(IsDetail));
         OnPropertyChanged(nameof(IsAlbumDetail));
         OnPropertyChanged(nameof(IsArtistDetail));
+        NotifyPanels();
         DetailSongs.Clear();
         Reload();
     }
