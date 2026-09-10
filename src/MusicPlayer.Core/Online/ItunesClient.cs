@@ -34,7 +34,10 @@ public sealed class ItunesClient(HttpClient http)
     public async Task<ItunesTrack?> SearchAsync(string artist, string title, CancellationToken ct = default)
     {
         var query = Uri.EscapeDataString($"{artist} {title}");
-        var url = $"https://itunes.apple.com/search?term={query}&entity=song&limit=1&country=CN";
+        // 地区用 TW：**中国大陆区 iTunes Store 已无音乐内容**，`country=CN` 的单曲搜索恒返回 0 条
+        // （歌手图永远拉不到、在线封面 iTunes 主路径也全废，只剩 MusicBrainz 兜底）。
+        // 实测 TW 对华语（含周杰伦等默认美国区搜不到的）与欧美内容命中最好；默认不带 country 等于美国区，会漏华语。
+        var url = $"https://itunes.apple.com/search?term={query}&entity=song&limit=1&country=TW";
 
         using var response = await http.GetAsync(url, ct);
         if (!response.IsSuccessStatusCode)

@@ -25,6 +25,26 @@ public class OnlineClientTests
         Assert.Equal("https://x/100x100.jpg", track.ArtworkUrl100);
     }
 
+    /// <summary>
+    /// 防回归：搜索地区必须是 TW。曾用 `country=CN`，而中国大陆区 iTunes Store 已无音乐内容 →
+    /// 搜索恒返回 0 条，歌手图与在线封面（iTunes 主路径）全部静默失效。
+    /// </summary>
+    [Fact]
+    public async Task Itunes_search_uses_tw_storefront()
+    {
+        var handler = new StubHttpHandler(req =>
+        {
+            var url = req.RequestUri!.ToString();
+            Assert.Contains("country=TW", url);
+            Assert.DoesNotContain("country=CN", url);
+            return Json("""{"resultCount":1,"results":[{"trackName":"Song","artistName":"Artist","artworkUrl100":"https://x/100x100.jpg"}]}""");
+        });
+        using var http = new HttpClient(handler);
+        var client = new ItunesClient(http);
+
+        Assert.NotNull(await client.SearchAsync("胡夏", "知否知否"));
+    }
+
     [Fact]
     public async Task Itunes_returns_null_on_empty_results()
     {
