@@ -1,3 +1,4 @@
+using MusicPlayer.Core.MediaLibrary;
 using MusicPlayer.Core.Metadata;
 using MusicPlayer.Core.Models;
 using MusicPlayer.Core.Playback;
@@ -43,6 +44,22 @@ public sealed class FakeTagReader : ITagReader
     public ReadTagResult Result { get; set; } = new() { Title = "T", Artist = "A", Album = "AL", DurationMs = 1000 };
 
     public ReadTagResult? Read(string filePath) => Result;
+}
+
+/// <summary>测试用媒体库监听桩：记录"完全清空"是否调用了停止监听。</summary>
+public sealed class FakeLibraryWatch : ILibraryWatchControl
+{
+    public bool Stopped { get; private set; }
+
+    public bool IsWatching => !Stopped;
+
+    public Task StopWatchingAsync()
+    {
+        Stopped = true;
+        return Task.CompletedTask;
+    }
+
+    public void ResumeWatching() => Stopped = false;
 }
 
 /// <summary>按请求返回响应的 stub HTTP 处理器，用于在线接口单测。</summary>

@@ -14,6 +14,7 @@ public sealed class PlayerController : IAsyncDisposable
     private readonly Timer _positionTimer;
     private bool _manualStop;
     private float[] _equalizerGains = new float[5];
+    private int _toggleGate;   // 播放/暂停重入守卫：媒体键与 UI 同击时只翻转一次
 
     public PlayerController(IAudioPlayer player)
     {
@@ -62,26 +63,38 @@ public sealed class PlayerController : IAsyncDisposable
 
     public async Task TogglePlayPauseAsync()
     {
-        if (Queue.Current is null) return;
-        switch (_player.State)
+        // 重入守卫：媒体键 + UI 同一瞬间各触发一次时，第二次直接忽略（否则会连续暂停→播放，看起来"没反应"）
+        if (Interlocked.Exchange(ref _toggleGate, 1) == 1)
         {
-            case PlayerState.Playing:
-                await _player.PauseAsync();
-                break;
-            case PlayerState.Paused:
-                await _player.PlayAsync();
-                break;
-            default:
-                // Stopped：若已加载（恢复/停止过）直接续播，否则重新加载
-                if (Queue.HasCurrent && _player.State == PlayerState.Loading)
-                {
-                    await LoadAndPlayAsync(Queue.Current);
-                }
-                else
-                {
-                    await _player.PlayAsync(); // 从当前（已 seek）位置续播
-                }
-                break;
+            return;
+        }
+        try
+        {
+            if (Queue.Current is null) return;
+            switch (_player.State)
+            {
+                case PlayerState.Playing:
+                    await _player.PauseAsync();
+                    break;
+                case PlayerState.Paused:
+                    await _player.PlayAsync();
+                    break;
+                default:
+                    // Stopped：若已加载（恢复/停止过）直接续播，否则重新加载
+                    if (Queue.HasCurrent && _player.State == PlayerState.Loading)
+                    {
+                        await LoadAndPlayAsync(Queue.Current);
+                    }
+                    else
+                    {
+                        await _player.PlayAsync(); // 从当前（已 seek）位置续播
+                    }
+                    break;
+            }
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _toggleGate, 0);
         }
     }
 

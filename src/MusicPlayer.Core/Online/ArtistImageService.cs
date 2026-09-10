@@ -13,6 +13,9 @@ public sealed class ArtistImageService(ItunesClient itunes, AsyncRateLimiter rat
 
     public string Folder => artistsFolder;
 
+    /// <summary>清空进程内路径缓存（「完全清空媒体库」删掉歌手图文件后调用，否则会一直返回已失效的路径）。</summary>
+    public void ClearCache() => _cache.Clear();
+
     /// <summary>返回本地已缓存的歌手图路径；无则 null。</summary>
     public string? GetLocalPath(string artist)
     {

@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using MusicPlayer.Core.MediaLibrary;
 using MusicPlayer.Core.Models;
 
 namespace MusicPlayer.ViewModels;
@@ -698,6 +699,23 @@ public sealed partial class LibraryViewModel : ObservableObject
         if (songs.Count > 0)
         {
             _ = _main.PlaySongsAsync(songs, 0, $"歌单：{playlist.Name}", "playlist", playlist.Id.ToString());
+        }
+    }
+
+    /// <summary>从歌单里点击的那首开始播放（沿用当前播放模式：顺序/单曲/列表循环/随机）。
+    /// 只有歌单成员行可播——编辑器列的是全库歌曲，非成员不属于该歌单。</summary>
+    public void PlayCurrentPlaylistFrom(EditableSongItem? item)
+    {
+        if (SelectedPlaylist is not { } playlist || item is null || !item.InPlaylist)
+        {
+            return;
+        }
+
+        var songs = _services.Songs.GetByPlaylist(playlist.Playlist.Id);
+        var index = PlaylistPlayback.IndexOf(songs, item.Id);
+        if (index >= 0)
+        {
+            _ = _main.PlaySongsAsync(songs, index, $"歌单：{playlist.Name}", "playlist", playlist.Id.ToString());
         }
     }
 

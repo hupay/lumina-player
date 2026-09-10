@@ -306,7 +306,8 @@
                      ScrollViewer.VerticalScrollBarVisibility="Auto">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:EditableSongItem">
-                  <Grid ColumnDefinitions="Auto,*,1.1*,70" ColumnSpacing="10">
+                  <Grid ColumnDefinitions="Auto,*,1.1*,70" ColumnSpacing="10"
+                        DoubleTapped="OnPlaylistSongDoubleTapped" Tapped="OnPlaylistSongTapped">
                     <CheckBox Grid.Column="0" IsChecked="{Binding InPlaylist}" VerticalAlignment="Center" />
                     <TextBlock Grid.Column="1" Text="{Binding Title}" Foreground="{DynamicResource CreamBrush}" FontSize="13" TextTrimming="CharacterEllipsis" />
                     <TextBlock Grid.Column="2" Text="{Binding Artist}" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextTrimming="CharacterEllipsis" />
@@ -390,7 +391,8 @@
                      ScrollViewer.VerticalScrollBarVisibility="Auto">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:EditableSongItem">
-                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8"
+                        DoubleTapped="OnPlaylistSongDoubleTapped" Tapped="OnPlaylistSongTapped">
                     <CheckBox Grid.Column="0" IsChecked="{Binding InPlaylist}" VerticalAlignment="Center" />
                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
                       <TextBlock Text="{Binding Title}" Foreground="{DynamicResource CreamBrush}" FontSize="13" TextTrimming="CharacterEllipsis" />

@@ -1,5 +1,7 @@
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Threading;
 using MusicPlayer;
 using MusicPlayer.Core.Data;
 using MusicPlayer.Core.IO;
@@ -23,6 +25,16 @@ internal static partial class Program
 
     private static Mutex? _singleInstanceMutex;
 
+    // 单实例互斥体：显式 Local\（会话内）。跨用户会话/不同提权级别互不阻塞，各自可跑一份——
+    // 这是有意的（多用户应各有一份），也意味着"两个在播"只可能来自不同会话；同会话双击由下面的唤窗事件兜住。
+    private const string SingleInstanceMutexName = @"Local\MusicPlayer_SingleInstance";
+
+    // 次实例唤醒已有实例窗口的命名事件（同会话 IPC）：让"再次双击"表现为把已有窗口拉到前台，
+    // 而不是静默退出让人以为没启动又点，更不会产生第二路音频。
+    private const string ActivateEventName = @"Local\MusicPlayer_Activate";
+    private static IClassicDesktopStyleApplicationLifetime? _lifetime;
+    private static EventWaitHandle? _activateSignal;
+
     [STAThread]
     public static int Main(string[] args)
     {
@@ -31,11 +43,35 @@ internal static partial class Program
             return Smoke.Run();
         }
 
-        // 单一进程：已有实例则直接退出，避免重复启动
-        _singleInstanceMutex = new Mutex(true, "MusicPlayer_SingleInstance", out var isNew);
+        // 单一进程：已有实例则唤醒它的窗口后退出，避免重复启动
+        _singleInstanceMutex = new Mutex(true, SingleInstanceMutexName, out var isNew);
         if (!isNew)
         {
+            if (EventWaitHandle.TryOpenExisting(ActivateEventName, out var signal))
+            {
+                signal.Set();
+                signal.Dispose();
+            }
             return 0;
+        }
+
+        // 首实例：后台等待唤醒事件 → 把主窗口显示并激活（复用托盘"显示主窗口"的行为）
+        try
+        {
+            _activateSignal = new EventWaitHandle(false, EventResetMode.AutoReset, ActivateEventName);
+            new Thread(() =>
+            {
+                while (true)
+                {
+                    _activateSignal.WaitOne();
+                    ActivateMainWindow();
+                }
+            })
+            { IsBackground = true }.Start();
+        }
+        catch (Exception)
+        {
+            // 事件创建失败不影响启动，仅失去"次实例唤窗"能力
         }
 
         SetAppUserModelId();
@@ -56,6 +92,24 @@ internal static partial class Program
     [System.Runtime.InteropServices.LibraryImport("shell32.dll", StringMarshalling = System.Runtime.InteropServices.StringMarshalling.Utf16)]
     private static partial void SetCurrentProcessExplicitAppUserModelID(string appId);
 
+    /// <summary>把主窗口显示并激活（切到 UI 线程）。供"次实例双击"唤醒已有窗口复用。</summary>
+    private static void ActivateMainWindow()
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_lifetime?.MainWindow is not { } window)
+            {
+                return;
+            }
+            window.Show();
+            if (window.WindowState == WindowState.Minimized)
+            {
+                window.WindowState = WindowState.Normal;
+            }
+            window.Activate();
+        });
+    }
+
     public static AppBuilder BuildAvaloniaApp()
     {
         AppType.Services = Compose();
@@ -66,6 +120,7 @@ internal static partial class Program
     /// <summary>窗口创建后接线 Windows 专属服务（托盘 + 媒体键）。运行于 UI 线程。</summary>
     private static void WirePlatformServices(IClassicDesktopStyleApplicationLifetime lifetime)
     {
+        _lifetime = lifetime;
         var window = (MainWindow)lifetime.MainWindow!;
         var player = AppType.Services!.Player;
 
@@ -99,7 +154,9 @@ internal static partial class Program
         var covers = new CoverRepo(Path.Combine(appData, "covers"));
         var directories = new DirectoryRepo(db);
         var lyrics = new LyricsRepo(db);
-        var scanner = new MediaScanner(songs, directories, new AtTagReader(), new SystemFileSystem(), covers, lyrics);
+        var artistFolder = Path.Combine(appData, "artists");
+        var carryover = new StatsCarryoverRepo(db);
+        var scanner = new MediaScanner(songs, directories, new AtTagReader(), new SystemFileSystem(), covers, lyrics, carryover);
 
         var http = OnlineHttpClient.Create();
         var itunes = new ItunesClient(http);
@@ -111,17 +168,18 @@ internal static partial class Program
             new LrclibClient(http),
             rateLimiter,
             songs, covers, lyrics);
-        var artistImages = new ArtistImageService(itunes, rateLimiter, Path.Combine(appData, "artists"));
+        var artistImages = new ArtistImageService(itunes, rateLimiter, artistFolder);
 
         var player = new NAudioPlayer();
         var controller = new PlayerController(player);
         var watcher = new LibraryWatcher(scanner, directories);
+        var reset = new LibraryResetService(db, covers, artistFolder, watcher);
         var stats = new StatsRecorder(db);
         var statsQuery = new StatsRepo(songs, db);
         var backup = new BackupService(db, appData, songs, playlists);
         var lanSync = new LanSyncService(songs, playlists, covers, db, appData);
         var syncLog = new SyncLogRepo(db);
 
-        return new AppServices(appData, db, songs, playlists, covers, directories, lyrics, settings, scanner, enrichment, controller, watcher, artistImages, stats, statsQuery, backup, lanSync, syncLog);
+        return new AppServices(appData, db, songs, playlists, covers, directories, lyrics, settings, scanner, enrichment, controller, watcher, artistImages, stats, statsQuery, backup, lanSync, syncLog, reset);
     }
 }

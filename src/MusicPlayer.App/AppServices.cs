@@ -27,4 +27,5 @@ public sealed record AppServices(
     StatsRepo StatsQuery,
     BackupService Backup,
     ILanSync Lan,
-    SyncLogRepo SyncLog);
+    SyncLogRepo SyncLog,
+    LibraryResetService Reset);

@@ -39,7 +39,9 @@ public static class AndroidComposition
         var directories = new DirectoryRepo(db);
         var lyrics = new LyricsRepo(db);
         var fs = new SafFileSystem(context);
-        var scanner = new MediaScanner(songs, directories, new AndroidTagReader(context), fs, covers, lyrics);
+        var artistFolder = Path.Combine(appData, "artists");
+        var carryover = new StatsCarryoverRepo(db);
+        var scanner = new MediaScanner(songs, directories, new AndroidTagReader(context), fs, covers, lyrics, carryover);
 
         var http = OnlineHttpClient.Create();
         var itunes = new ItunesClient(http);
@@ -51,16 +53,17 @@ public static class AndroidComposition
             new LrclibClient(http),
             rateLimiter,
             songs, covers, lyrics);
-        var artistImages = new ArtistImageService(itunes, rateLimiter, Path.Combine(appData, "artists"));
+        var artistImages = new ArtistImageService(itunes, rateLimiter, artistFolder);
 
         var controller = GetPlayer(context); // 播放器单例（Activity 重建复用，状态/进度延续）
         var watcher = new LibraryWatcher(scanner, directories);
+        var reset = new LibraryResetService(db, covers, artistFolder, watcher);
         var stats = new StatsRecorder(db);
         var statsQuery = new StatsRepo(songs, db);
         var backup = new BackupService(db, appData, songs, playlists);
         var lanSync = new AndroidLanSync(context, songs, playlists, db, settings, appData, new SyncLogRepo(db), lyrics, covers);
 
-        AppType.Services = new AppServices(appData, db, songs, playlists, covers, directories, lyrics, settings, scanner, enrichment, controller, watcher, artistImages, stats, statsQuery, backup, lanSync, new SyncLogRepo(db));
+        AppType.Services = new AppServices(appData, db, songs, playlists, covers, directories, lyrics, settings, scanner, enrichment, controller, watcher, artistImages, stats, statsQuery, backup, lanSync, new SyncLogRepo(db), reset);
         AppType.IsMobile = true; // 视图按移动端紧凑布局渲染
         // 常驻前台媒体服务改由 MainActivity.OnCreate 启动：Android 12+ 禁止 Application.onCreate（后台态）调 StartForegroundService，
         // 否则抛 ForegroundServiceStartNotAllowedException；前台 Activity 创建时才允许。

@@ -53,6 +53,26 @@ public partial class LibraryView : UserControl
         (DataContext as LibraryViewModel)?.PlayDetailFromIndex((sender as ListBox)?.SelectedIndex ?? -1);
     }
 
+    // ============ 歌单编辑器：点成员行 = 从该曲起播整个歌单（沿用当前播放模式） ============
+    private void OnPlaylistSongDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is EditableSongItem item)
+        {
+            (DataContext as LibraryViewModel)?.PlayCurrentPlaylistFrom(item);
+        }
+    }
+
+    /// <summary>移动端单击歌单成员行播放；点复选框不播放（它只管加入/移出歌单）。</summary>
+    private void OnPlaylistSongTapped(object? sender, TappedEventArgs e)
+    {
+        if (!AppType.IsMobile) return;
+        if (e.Source is CheckBox) return;
+        if ((sender as Control)?.DataContext is EditableSongItem item)
+        {
+            (DataContext as LibraryViewModel)?.PlayCurrentPlaylistFrom(item);
+        }
+    }
+
     private void OnRenameMenuClick(object? sender, RoutedEventArgs e)
     {
         if (sender is MenuItem { DataContext: PlaylistItem item } && DataContext is LibraryViewModel vm)

@@ -5,6 +5,7 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MusicPlayer.Core.Data;
+using MusicPlayer.Core.MediaLibrary;
 using MusicPlayer.Core.Online;
 
 namespace MusicPlayer.ViewModels;
@@ -672,6 +673,73 @@ public sealed partial class SettingsViewModel : ObservableObject
         IsConfirmDuplicate = false;
         OnPropertyChanged(nameof(DuplicateCount));
         OnPropertyChanged(nameof(DuplicateSummaryText));
+    }
+
+    // ============ 完全清空媒体库（只清应用内的库与缓存，绝不动磁盘上的音频文件） ============
+    [ObservableProperty] private bool _isConfirmReset;
+    [ObservableProperty] private bool _resetPreserveStats = true;
+    [ObservableProperty] private string _resetSummaryText = "";
+    [ObservableProperty] private bool _isResetting;
+
+    [RelayCommand]
+    private void RequestReset()
+    {
+        var p = _services.Reset.Preview();
+        ResetSummaryText =
+            $"将清空：歌曲 {p.Songs} 首、歌单 {p.Playlists} 个、歌词 {p.Lyrics} 条、扫描目录 {p.Directories} 个；"
+            + $"并删除封面缓存 {p.CoverFiles} 个、歌手图 {p.ArtistFiles} 个。\n\n"
+            + "只清除应用内的媒体库记录与缓存，不会删除、移动或修改你磁盘上的任何音乐文件。"
+            + "清空后需重新「添加目录」导入；下载目录 sync 里的文件不在本次范围（可用「清理重复」处理）。\n"
+            + "此操作不可撤销。"
+            + (ResetPreserveStats && p.CarryoverSongs > 0
+                ? $"\n\n其中 {p.CarryoverSongs} 首已保留播放统计，重新导入相同文件后自动恢复。"
+                : "");
+        IsConfirmReset = true;
+    }
+
+    [RelayCommand]
+    private void CancelReset() => IsConfirmReset = false;
+
+    [RelayCommand]
+    private async Task ConfirmResetAsync()
+    {
+        IsConfirmReset = false;
+        IsResetting = true;
+        Status = "正在清空媒体库…";
+        try
+        {
+            // 先停播并清空队列：否则播放统计落盘会写已删歌曲的 play_history 触发外键错误，UI 也会继续显示已删歌
+            await _services.Player.StopAsync();
+            _services.Player.Queue.SetSongs([], 0);
+
+            var result = await _services.Reset.ResetAsync(new ResetOptions(ResetPreserveStats));
+
+            ScanFolders.Clear();
+            _services.Scanner.ResetState();       // 清掉"无内嵌歌词"记忆，避免旧 id 残留
+            _services.ArtistImages.ClearCache();  // 歌手图缓存指向已删文件，必须失效
+            _library.Covers.Clear();              // 封面 Bitmap 缓存同理
+            await Dispatcher.UIThread.InvokeAsync(_library.Reload);
+
+            Status = $"已清空：歌曲 {result.SongsDeleted} 首、歌单 {result.PlaylistsDeleted} 个、封面 {result.CoverFilesDeleted} 个"
+                   + (result.StatsPreserved ? "；播放统计已保留，重新导入同一文件后自动恢复" : "；播放统计已一并清除");
+            if (result.SongsWithoutAudioKey > 0)
+            {
+                Status += $"（{result.SongsWithoutAudioKey} 首无内容标识，其统计无法恢复）";
+            }
+            if (result.Warnings.Count > 0)
+            {
+                Status += $"；{result.Warnings.Count} 项缓存未删除：{result.Warnings[0]}";
+            }
+        }
+        catch (Exception ex)
+        {
+            // 与清理重复一致：失败原因显示出来，不静默
+            Status = "清空失败：" + ex.Message;
+        }
+        finally
+        {
+            IsResetting = false;
+        }
     }
 
     // ============ 数据导出 / 导入（zip，仅元数据+封面，不含歌曲文件） ============

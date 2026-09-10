@@ -23,7 +23,8 @@ public sealed class MediaScanner(
     ITagReader tagReader,
     IFileSystem fs,
     CoverRepo? covers = null,
-    LyricsRepo? lyrics = null)
+    LyricsRepo? lyrics = null,
+    StatsCarryoverRepo? carryover = null)
 {
     private static readonly string[] SupportedExtensions = [".mp3", ".wav", ".flac", ".m4a", ".aac"];
 
@@ -93,6 +94,10 @@ public sealed class MediaScanner(
         }
 
         directories.Upsert(folderPath, DateTime.UtcNow);
+
+        // 「完全清空媒体库」曾按内容 hash 转存过逐歌统计/听歌历史：在扫描末尾集合式回填。
+        // 必须放在扫描末尾（而非 Upsert 钩子）：未变化而被跳过的歌不会走 Upsert，挂到那里就永远补不回来。
+        carryover?.ReattachAll();
         // 扫描只做增量入库，**不在此自动去重**（后台扫描/清理并发写库易锁冲突、拖慢扫描）。
         // 去重改由设置页"清理重复"手动触发（DedupeByContentKey，含歌单优先保留规则）。
         return new ScanResult(added, updated, skipped, failed);
@@ -102,6 +107,9 @@ public sealed class MediaScanner(
     private bool NeedsHeal(Song s)
         => (s.HasCover && covers is not null && covers.Get(s.Id) is null)
            || (lyrics is not null && !lyrics.Has(s.Id) && !_lyricMissed.Contains(s.Id));
+
+    /// <summary>清空进程内记忆（如「完全清空媒体库」之后调用），避免旧 song id 残留状态。</summary>
+    public void ResetState() => _lyricMissed.Clear();
 
     /// <summary>把标签里的内嵌封面落盘、内嵌歌词入库（source="embedded"；已有歌词不覆盖）。</summary>
     private void PersistExtras(long id, ReadTagResult tag)

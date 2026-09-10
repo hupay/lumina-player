@@ -188,7 +188,22 @@ public sealed class Database
           key TEXT PRIMARY KEY,
           value TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS stats_carryover(
+          audio_key TEXT PRIMARY KEY,          -- songs.audio_key（"c:" + 内容 SHA-256）：与 songs 解耦，清库后仍存活
+          play_count INTEGER NOT NULL DEFAULT 0,
+          total_play_ms INTEGER NOT NULL DEFAULT 0,
+          last_played_at TEXT,
+          carried_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS history_carryover(
+          day TEXT NOT NULL,                   -- YYYY-MM-DD
+          audio_key TEXT NOT NULL,             -- 无 FK：必须比 songs 活得久
+          play_count INTEGER NOT NULL DEFAULT 0,
+          play_ms INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY(day, audio_key)
+        );
         CREATE INDEX IF NOT EXISTS idx_songs_artist ON songs(artist);
         CREATE INDEX IF NOT EXISTS idx_songs_album ON songs(album);
+        CREATE INDEX IF NOT EXISTS idx_songs_audio_key ON songs(audio_key);
         """;
 }
