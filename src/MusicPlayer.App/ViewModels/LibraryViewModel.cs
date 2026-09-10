@@ -99,18 +99,35 @@ public sealed partial class LibraryViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowPlaylistsPanel));
     }
 
-    [RelayCommand]
-    private void ShowSongs() { Tab = 0; Status = ""; }
+    // 切 tab = 顶层导航：若正处在专辑/歌手详情浮层，先退出。
+    // 否则详情会继续盖在新 tab 上（表现为"切了歌手，但二栏结构还在"）。
+    private void ExitDetail()
+    {
+        if (!IsDetail)
+        {
+            return;
+        }
+        _detailTab = -1;
+        OnPropertyChanged(nameof(IsDetail));
+        OnPropertyChanged(nameof(IsAlbumDetail));
+        OnPropertyChanged(nameof(IsArtistDetail));
+        DetailSongs.Clear();
+        NotifyPanels();
+    }
 
     [RelayCommand]
-    private void ShowAlbums() { Tab = 1; Status = ""; }
+    private void ShowSongs() { ExitDetail(); Tab = 0; Status = ""; }
 
     [RelayCommand]
-    private void ShowArtists() { Tab = 2; Status = ""; }
+    private void ShowAlbums() { ExitDetail(); Tab = 1; Status = ""; }
+
+    [RelayCommand]
+    private void ShowArtists() { ExitDetail(); Tab = 2; Status = ""; }
 
     [RelayCommand]
     private void ShowPlaylists()
     {
+        ExitDetail();
         Tab = 3;
         Status = "";
         // 进入歌单页默认选中第一个（若尚未选中）
@@ -387,12 +404,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     [RelayCommand]
     private void BackFromDetail()
     {
-        _detailTab = -1;
-        OnPropertyChanged(nameof(IsDetail));
-        OnPropertyChanged(nameof(IsAlbumDetail));
-        OnPropertyChanged(nameof(IsArtistDetail));
-        NotifyPanels();
-        DetailSongs.Clear();
+        ExitDetail();
         Reload();
     }
 
