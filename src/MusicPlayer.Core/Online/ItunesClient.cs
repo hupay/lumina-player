@@ -29,10 +29,16 @@ public sealed class ItunesTrack
 /// iTunes Search API 客户端（免 key，Apple 中国曲库中文覆盖好）。
 /// 按「歌手+歌名」查单曲，取 artworkUrl100 换 600px 高清封面。
 /// </summary>
-public sealed class ItunesClient(HttpClient http)
+public sealed class ItunesClient(HttpClient http, AsyncRateLimiter? rateLimiter = null)
 {
+    /// <summary>Apple 文档：Search API 约 20 次/分钟，超限返回 403/响应变慢 → 默认保守 3s/次（=20/min）。</summary>
+    public static readonly TimeSpan DefaultInterval = TimeSpan.FromSeconds(3);
+
+    private readonly AsyncRateLimiter _limiter = rateLimiter ?? new AsyncRateLimiter(DefaultInterval);
+
     public async Task<ItunesTrack?> SearchAsync(string artist, string title, CancellationToken ct = default)
     {
+        await _limiter.WaitAsync(ct);   // 自限速：不把限流责任推给调用方
         var query = Uri.EscapeDataString($"{artist} {title}");
         // 地区用 TW：**中国大陆区 iTunes Store 已无音乐内容**，`country=CN` 的单曲搜索恒返回 0 条
         // （歌手图永远拉不到、在线封面 iTunes 主路径也全废，只剩 MusicBrainz 兜底）。

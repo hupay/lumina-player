@@ -122,7 +122,17 @@ public sealed partial class LibraryViewModel : ObservableObject
     private void ShowAlbums() { ExitDetail(); Tab = 1; Status = ""; }
 
     [RelayCommand]
-    private void ShowArtists() { ExitDetail(); Tab = 2; Status = ""; }
+    private void ShowArtists()
+    {
+        ExitDetail();
+        Tab = 2;
+        Status = "";
+        // 进歌手页时给缺图项补拉一次：此前失败会连同"无图"一起缓存，导致图片永远不出现
+        foreach (var artist in Artists)
+        {
+            _ = artist.EnsureCoverAsync();
+        }
+    }
 
     [RelayCommand]
     private void ShowPlaylists()

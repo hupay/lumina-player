@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using MusicPlayer.Core.Online;
 
@@ -6,6 +7,36 @@ namespace MusicPlayer.Core.Tests;
 public class OnlineClientTests
 {
     private static HttpResponseMessage Json(string json) => new(HttpStatusCode.OK) { Content = new StringContent(json) };
+
+    /// <summary>零间隔限速器：客户端默认自带真实限速（iTunes 3s / MusicBrainz &amp; LRCLib 1s），测试必须注入它否则会白等。</summary>
+    private static AsyncRateLimiter Fast => new(TimeSpan.Zero);
+
+    /// <summary>UA 必须带产品名 + 版本 + 可联系邮箱（MusicBrainz 强制要求可联系信息）。</summary>
+    [Fact]
+    public void UserAgent_carries_version_and_contact()
+    {
+        var ua = OnlineHttpClient.BuildUserAgent();
+
+        Assert.StartsWith("MusicPlayer/", ua);
+        Assert.Matches(@"^MusicPlayer/\d+\.\d+", ua);
+        Assert.Contains($"+mailto:{OnlineHttpClient.ContactEmail}", ua);
+    }
+
+    /// <summary>iTunes 客户端自限速（Apple 约 20 次/分），不再依赖调用方记得限速。</summary>
+    [Fact]
+    public async Task Itunes_client_self_rate_limits()
+    {
+        var handler = new StubHttpHandler(_ => Json("""{"resultCount":0,"results":[]}"""));
+        using var http = new HttpClient(handler);
+        var client = new ItunesClient(http, new AsyncRateLimiter(TimeSpan.FromMilliseconds(150)));
+
+        var sw = Stopwatch.StartNew();
+        await client.SearchAsync("A", "B");
+        await client.SearchAsync("A", "B");
+        sw.Stop();
+
+        Assert.True(sw.ElapsedMilliseconds >= 140, $"两次搜索之间应受限速约束，实测仅 {sw.ElapsedMilliseconds} ms");
+    }
 
     [Fact]
     public async Task Itunes_parses_search_response()
@@ -16,7 +47,7 @@ public class OnlineClientTests
             return Json("""{"resultCount":1,"results":[{"trackName":"Song","artistName":"Artist","artworkUrl100":"https://x/100x100.jpg"}]}""");
         });
         using var http = new HttpClient(handler);
-        var client = new ItunesClient(http);
+        var client = new ItunesClient(http, Fast);
 
         var track = await client.SearchAsync("Artist", "Song");
 
@@ -40,7 +71,7 @@ public class OnlineClientTests
             return Json("""{"resultCount":1,"results":[{"trackName":"Song","artistName":"Artist","artworkUrl100":"https://x/100x100.jpg"}]}""");
         });
         using var http = new HttpClient(handler);
-        var client = new ItunesClient(http);
+        var client = new ItunesClient(http, Fast);
 
         Assert.NotNull(await client.SearchAsync("胡夏", "知否知否"));
     }
@@ -50,7 +81,7 @@ public class OnlineClientTests
     {
         var handler = new StubHttpHandler(_ => Json("""{"resultCount":0,"results":[]}"""));
         using var http = new HttpClient(handler);
-        var client = new ItunesClient(http);
+        var client = new ItunesClient(http, Fast);
 
         Assert.Null(await client.SearchAsync("Artist", "Song"));
     }
@@ -64,7 +95,7 @@ public class OnlineClientTests
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([1, 2, 3]) };
         });
         using var http = new HttpClient(handler);
-        var client = new ItunesClient(http);
+        var client = new ItunesClient(http, Fast);
 
         var bytes = await client.DownloadArtworkAsync("https://x/100x100.jpg");
 
@@ -76,7 +107,7 @@ public class OnlineClientTests
     {
         var handler = new StubHttpHandler(_ => Json("""{"recordings":[{"id":"r1","releases":[{"id":"rel-1"}]}]}"""));
         using var http = new HttpClient(handler);
-        var client = new MusicBrainzClient(http);
+        var client = new MusicBrainzClient(http, Fast);
 
         var url = await client.FindCoverUrlAsync("Artist", "Song");
 
@@ -88,7 +119,7 @@ public class OnlineClientTests
     {
         var handler = new StubHttpHandler(_ => Json("""{"syncedLyrics":"[00:01.00]hello","plainLyrics":"hello"}"""));
         using var http = new HttpClient(handler);
-        var client = new LrclibClient(http);
+        var client = new LrclibClient(http, Fast);
 
         var lyrics = await client.GetSyncedLyricsAsync("Artist", "Song");
 
@@ -100,7 +131,7 @@ public class OnlineClientTests
     {
         var handler = new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.NotFound));
         using var http = new HttpClient(handler);
-        var client = new LrclibClient(http);
+        var client = new LrclibClient(http, Fast);
 
         Assert.Null(await client.GetSyncedLyricsAsync("Artist", "Song"));
     }

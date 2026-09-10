@@ -15,11 +15,17 @@ public sealed class LrclibResponse
     public string? ArtistName { get; set; }
 }
 
-/// <summary>LRCLib（lrclib.net，免 key）同步歌词客户端。</summary>
-public sealed class LrclibClient(HttpClient http)
+/// <summary>LRCLib（lrclib.net，免 key）同步歌词客户端。无硬性限流，按 1 请求/秒克制使用。</summary>
+public sealed class LrclibClient(HttpClient http, AsyncRateLimiter? rateLimiter = null)
 {
+    /// <summary>礼貌间隔：1 请求/秒。</summary>
+    public static readonly TimeSpan DefaultInterval = TimeSpan.FromSeconds(1);
+
+    private readonly AsyncRateLimiter _limiter = rateLimiter ?? new AsyncRateLimiter(DefaultInterval);
+
     public async Task<string?> GetSyncedLyricsAsync(string artist, string title, CancellationToken ct = default)
     {
+        await _limiter.WaitAsync(ct);
         var a = Uri.EscapeDataString(artist);
         var t = Uri.EscapeDataString(title);
         var url = $"https://lrclib.net/api/get?artist_name={a}&track_name={t}";

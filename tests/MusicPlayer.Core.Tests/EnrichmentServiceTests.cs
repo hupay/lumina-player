@@ -22,12 +22,12 @@ public class EnrichmentServiceTests
         var id = songs.Upsert(song);
         song.Id = id;
 
+        // 各客户端自带真实限速（iTunes 3s / MusicBrainz 1s / LRCLib 1s）；测试注入零间隔以免等待
         var service = new EnrichmentService(
             http,
-            new ItunesClient(http),
-            new MusicBrainzClient(http),
-            new LrclibClient(http),
-            new AsyncRateLimiter(TimeSpan.Zero),
+            new ItunesClient(http, new AsyncRateLimiter(TimeSpan.Zero)),
+            new MusicBrainzClient(http, new AsyncRateLimiter(TimeSpan.Zero)),
+            new LrclibClient(http, new AsyncRateLimiter(TimeSpan.Zero)),
             songs, covers, lyrics);
 
         return (service, song, songs, covers, lyrics);

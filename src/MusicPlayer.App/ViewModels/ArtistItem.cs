@@ -43,4 +43,18 @@ public sealed partial class ArtistItem : ObservableObject
             Cover = BitmapDecoding.Load(path, 256); // 在 UI 线程恢复（从 UI 线程发起）
         }
     }
+
+    /// <summary>对缺图项再试一次（进入歌手页时调用；服务端有失败冷却，重复调用不会撞对端限流）。</summary>
+    public async Task EnsureCoverAsync()
+    {
+        if (Cover is not null)
+        {
+            return;
+        }
+        var path = await _service.FetchAsync(Artist.Name);
+        if (path is not null)
+        {
+            Cover = BitmapDecoding.Load(path, 256);
+        }
+    }
 }

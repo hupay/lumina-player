@@ -14,7 +14,6 @@ public sealed class EnrichmentService(
     ItunesClient itunes,
     MusicBrainzClient musicBrainz,
     LrclibClient lrclib,
-    AsyncRateLimiter rateLimiter,
     SongRepo songs,
     CoverRepo covers,
     LyricsRepo lyrics)
@@ -26,7 +25,6 @@ public sealed class EnrichmentService(
 
         if (fetchCover && !song.HasCover)
         {
-            await rateLimiter.WaitAsync(ct);
             var track = await itunes.SearchAsync(song.Artist, song.Title, ct);
             if (track?.ArtworkUrl100 is { } artworkUrl)
             {
@@ -42,7 +40,6 @@ public sealed class EnrichmentService(
 
             if (!coverFetched)
             {
-                await rateLimiter.WaitAsync(ct);
                 var coverUrl = await musicBrainz.FindCoverUrlAsync(song.Artist, song.Title, ct);
                 if (coverUrl is not null)
                 {
@@ -61,7 +58,6 @@ public sealed class EnrichmentService(
         var lyricsFetched = false;
         if (fetchLyrics && !lyrics.Has(song.Id))
         {
-            await rateLimiter.WaitAsync(ct);
             var text = await lrclib.GetSyncedLyricsAsync(song.Artist, song.Title, ct);
             if (text is not null)
             {

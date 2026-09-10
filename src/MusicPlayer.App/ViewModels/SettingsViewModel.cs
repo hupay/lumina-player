@@ -366,7 +366,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     public string AboutVersion => "版本 " + MusicPlayer.App.VersionInfo.Get();
     public string AboutAuthor => "作者：流沙";
     public string AboutTeam => "团队：公众号「编程之悟」";
-    public string AboutContact => "联系：346945297@qq.com";
+    public string AboutContact => $"联系：{OnlineHttpClient.ContactEmail}";
     public string AboutLicense => "许可：MIT License © 2026 流沙（公众号：编程之悟）";
 
     // ============ 局域网同步（Windows 防火墙入站放行；绿色软件，UAC 拒绝可重试） ============

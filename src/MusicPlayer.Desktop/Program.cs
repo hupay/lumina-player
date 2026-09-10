@@ -159,16 +159,14 @@ internal static partial class Program
         var scanner = new MediaScanner(songs, directories, new AtTagReader(), new SystemFileSystem(), covers, lyrics, carryover);
 
         var http = OnlineHttpClient.Create();
-        var itunes = new ItunesClient(http);
-        var rateLimiter = new AsyncRateLimiter(TimeSpan.FromSeconds(1));
+        var itunes = new ItunesClient(http);                 // 自带 Apple 限速（~20 次/分）
         var enrichment = new EnrichmentService(
             http,
             itunes,
-            new MusicBrainzClient(http),
-            new LrclibClient(http),
-            rateLimiter,
+            new MusicBrainzClient(http),                     // MusicBrainz 要求 1 请求/秒
+            new LrclibClient(http),                          // LRCLib 礼貌 1 请求/秒
             songs, covers, lyrics);
-        var artistImages = new ArtistImageService(itunes, rateLimiter, artistFolder);
+        var artistImages = new ArtistImageService(itunes, artistFolder);
 
         var player = new NAudioPlayer();
         var controller = new PlayerController(player);

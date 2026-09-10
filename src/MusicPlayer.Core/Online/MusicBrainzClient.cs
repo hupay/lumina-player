@@ -25,12 +25,18 @@ public sealed class MbRelease
 
 /// <summary>
 /// MusicBrainz + Cover Art Archive 兜底客户端（iTunes 无结果时使用）。
-/// 注意：MusicBrainz 要求设置 User-Agent（已在 HttpClient 工厂配置）。
+/// 注意：MusicBrainz 要求设置可联系的 User-Agent（已在 HttpClient 工厂配置），且限制 **1 请求/秒**。
 /// </summary>
-public sealed class MusicBrainzClient(HttpClient http)
+public sealed class MusicBrainzClient(HttpClient http, AsyncRateLimiter? rateLimiter = null)
 {
+    /// <summary>MusicBrainz 官方限制：1 请求/秒/IP。</summary>
+    public static readonly TimeSpan DefaultInterval = TimeSpan.FromSeconds(1);
+
+    private readonly AsyncRateLimiter _limiter = rateLimiter ?? new AsyncRateLimiter(DefaultInterval);
+
     public async Task<string?> FindCoverUrlAsync(string artist, string title, CancellationToken ct = default)
     {
+        await _limiter.WaitAsync(ct);
         var query = Uri.EscapeDataString($"recording:\"{title}\" AND artist:\"{artist}\"");
         var searchUrl = $"https://musicbrainz.org/ws/2/recording/?query={query}&fmt=json&limit=1";
 
