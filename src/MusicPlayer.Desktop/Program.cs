@@ -99,7 +99,7 @@ internal static partial class Program
         var covers = new CoverRepo(Path.Combine(appData, "covers"));
         var directories = new DirectoryRepo(db);
         var lyrics = new LyricsRepo(db);
-        var scanner = new MediaScanner(songs, directories, new AtTagReader(), new SystemFileSystem());
+        var scanner = new MediaScanner(songs, directories, new AtTagReader(), new SystemFileSystem(), covers, lyrics);
 
         var http = OnlineHttpClient.Create();
         var itunes = new ItunesClient(http);

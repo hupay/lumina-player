@@ -25,7 +25,8 @@ public sealed class AtTagReader : ITagReader
                 Track = track.TrackNumber,
                 Disc = track.DiscNumber,
                 DurationMs = track.Duration > 0 ? (int)(track.Duration * 1000) : null,
-                Cover = cover
+                Cover = cover,
+                Lyrics = EmbeddedLyrics.From(track.Lyrics) ?? ""
             };
         }
         catch (Exception)

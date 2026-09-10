@@ -81,8 +81,8 @@
                         Command="{Binding ShowQueueCommand}" Content="播放队列" Padding="14,5" FontSize="12" />
         </StackPanel>
 
-        <!-- 歌词 -->
-        <ListBox x:Name="LyricsList" IsVisible="{Binding IsLyricsTab}"
+        <!-- 歌词（带时间轴逐行；纯文本走下方静态整段） -->
+        <ListBox x:Name="LyricsList" IsVisible="{Binding LyricListVisible}"
                  ItemsSource="{Binding LyricLines}"
                  SelectedIndex="{Binding LyricIndex}"
                  Background="Transparent" BorderThickness="0"
@@ -119,6 +119,13 @@
             </Style>
           </ListBox.Styles>
         </ListBox>
+
+        <!-- 纯文本歌词（无时间轴）：整段静态展示，不逐行高亮/seek -->
+        <ScrollViewer IsVisible="{Binding LyricTextVisible}" MaxHeight="360">
+          <TextBlock Text="{Binding PlainLyric}"
+                     FontSize="14" TextWrapping="Wrap"
+                     Foreground="{DynamicResource MutedDimBrush}" />
+        </ScrollViewer>
 
         <!-- 播放队列（当前高亮金色，可跳播/移除/上移/下移） -->
         <Border IsVisible="{Binding IsQueueTab}" MaxHeight="360"
@@ -221,7 +228,7 @@
         </StackPanel>
 
         <ListBox Grid.Row="1" x:Name="LyricsListMobile" ItemsSource="{Binding LyricLines}"
-                 IsVisible="{Binding IsLyricsTab}"
+                 IsVisible="{Binding LyricListVisible}"
                  SelectedIndex="{Binding LyricIndex}"
                  Background="Transparent" BorderThickness="0"
                  ScrollViewer.VerticalScrollBarVisibility="Hidden"
@@ -255,6 +262,13 @@
             </Style>
           </ListBox.Styles>
         </ListBox>
+
+        <!-- 纯文本歌词（无时间轴）：整段静态展示 -->
+        <ScrollViewer Grid.Row="1" IsVisible="{Binding LyricTextVisible}">
+          <TextBlock Text="{Binding PlainLyric}"
+                     FontSize="13" TextWrapping="Wrap"
+                     Foreground="{DynamicResource MutedDimBrush}" />
+        </ScrollViewer>
 
         <ListBox Grid.Row="1" ItemsSource="{Binding QueueItems}" IsVisible="{Binding IsQueueTab}"
                  Background="Transparent" BorderThickness="0"

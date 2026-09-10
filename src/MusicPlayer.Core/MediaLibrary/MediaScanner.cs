@@ -14,10 +14,21 @@ public sealed record ScanResult(int Added, int Updated, int Skipped, int Failed)
 /// <summary>
 /// 文件夹递归扫描 + 增量导入：文件 mtime/大小未变则跳过；缺失文件可选移除。
 /// 文件访问经 <see cref="IFileSystem"/>（Windows=System.IO；Android=SAF content:// URI）。
+/// 入库时把标签里的内嵌封面落盘 <see cref="CoverRepo"/>、内嵌歌词写入 <see cref="LyricsRepo"/>（source="embedded"），
+/// 并对“封面有标记但文件缺失/无歌词”的存量歌曲做一次补齐（heal）。
 /// </summary>
-public sealed class MediaScanner(SongRepo songs, DirectoryRepo directories, ITagReader tagReader, IFileSystem fs)
+public sealed class MediaScanner(
+    SongRepo songs,
+    DirectoryRepo directories,
+    ITagReader tagReader,
+    IFileSystem fs,
+    CoverRepo? covers = null,
+    LyricsRepo? lyrics = null)
 {
     private static readonly string[] SupportedExtensions = [".mp3", ".wav", ".flac", ".m4a", ".aac"];
+
+    /// <summary>本进程内已确认“无内嵌歌词”的歌曲 id：heal 时避免每轮周期扫描都重读其标签（有歌词或文件变更后会被清出该状态）。</summary>
+    private readonly HashSet<long> _lyricMissed = [];
 
     public ScanResult ScanFolder(string folderPath, bool removeMissing = false)
     {
@@ -44,6 +55,12 @@ public sealed class MediaScanner(SongRepo songs, DirectoryRepo directories, ITag
                 && !string.IsNullOrWhiteSpace(prev.Title)
                 && prev.AudioKey.StartsWith("c:", StringComparison.Ordinal))
             {
+                // 存量补齐：封面“有标记但文件缺失”或“尚无歌词”时，重读一次标签把内嵌封面/歌词落盘。
+                // 歌词补齐对确实无内嵌歌词的歌记入 _lyricMissed，避免后续周期扫描反复重读。
+                if (NeedsHeal(prev) && tagReader.Read(file.Path) is { } healedTag)
+                {
+                    PersistExtras(prev.Id, healedTag);
+                }
                 skipped++;
                 continue;
             }
@@ -55,7 +72,8 @@ public sealed class MediaScanner(SongRepo songs, DirectoryRepo directories, ITag
                 continue;
             }
 
-            songs.Upsert(BuildSong(file, tag));
+            var id = songs.Upsert(BuildSong(file, tag));
+            PersistExtras(id, tag);
             if (existing.ContainsKey(file.Path)) updated++; else added++;
         }
 
@@ -80,11 +98,49 @@ public sealed class MediaScanner(SongRepo songs, DirectoryRepo directories, ITag
         return new ScanResult(added, updated, skipped, failed);
     }
 
+    /// <summary>跳过分支是否需要重读标签补齐（封面文件缺失 / 尚无歌词）。</summary>
+    private bool NeedsHeal(Song s)
+        => (s.HasCover && covers is not null && covers.Get(s.Id) is null)
+           || (lyrics is not null && !lyrics.Has(s.Id) && !_lyricMissed.Contains(s.Id));
+
+    /// <summary>把标签里的内嵌封面落盘、内嵌歌词入库（source="embedded"；已有歌词不覆盖）。</summary>
+    private void PersistExtras(long id, ReadTagResult tag)
+    {
+        if (covers is not null && tag.Cover is { Length: > 0 })
+        {
+            covers.Save(id, tag.Cover, notify: false);
+        }
+
+        if (lyrics is not null)
+        {
+            var text = tag.Lyrics?.Trim();
+            if (!string.IsNullOrEmpty(text))
+            {
+                if (!lyrics.Has(id))
+                {
+                    lyrics.Upsert(id, text, "embedded");
+                }
+                _lyricMissed.Remove(id);
+            }
+            else if (!lyrics.Has(id))
+            {
+                _lyricMissed.Add(id); // 确实无内嵌歌词：记一次，避免每轮扫描重读
+            }
+        }
+    }
+
     private Song BuildSong(IFileEntry file, ReadTagResult tag)
     {
-        // 内容 hash 作为跨端统一 audioKey（读文件字节算 SHA-256），同一首歌两端 key 一致 → 不再重复同步/入库
-        byte[] content;
-        try { content = fs.ReadAllBytes(file.Path); } catch { content = []; }
+        // 内容 hash 作为跨端统一 audioKey（流式读文件字节算 SHA-256，大文件不全量载入内存）。
+        // 与 AudioKeyGen.FromContent 结果逐字节一致，只是避免整读造成内存/GC 峰值。
+        var key = "";
+        try
+        {
+            using var s = fs.OpenRead(file.Path);
+            key = AudioKeyGen.FromStream(s);
+        }
+        catch { key = ""; }
+
         return new Song
         {
             FilePath = file.Path,
@@ -105,7 +161,7 @@ public sealed class MediaScanner(SongRepo songs, DirectoryRepo directories, ITag
             AddedAt = DateTime.UtcNow,
             HasCover = tag.Cover is not null,
             CoverSource = tag.Cover is not null ? SongCoverSource.Embedded : SongCoverSource.None,
-            AudioKey = content.Length > 0 ? AudioKeyGen.FromContent(content) : ""
+            AudioKey = key
         };
     }
 

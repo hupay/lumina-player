@@ -10,6 +10,9 @@ public class MediaScannerTests
     private static MediaScanner NewScanner(TempDb temp)
         => new(new SongRepo(temp.Db), new DirectoryRepo(temp.Db), new FakeTagReader(), new SystemFileSystem());
 
+    private static MediaScanner NewScanner(TempDb temp, CoverRepo? covers, LyricsRepo? lyrics)
+        => new(new SongRepo(temp.Db), new DirectoryRepo(temp.Db), new FakeTagReader(), new SystemFileSystem(), covers, lyrics);
+
     [Fact]
     public void Scan_adds_new_songs()
     {
@@ -169,5 +172,105 @@ public class MediaScannerTests
         var all = repo.All();
         Assert.Single(all);
         Assert.Equal("a", all[0].Title);
+    }
+
+    [Fact]
+    public void Scan_audioKey_is_stream_content_hash()
+    {
+        using var temp = new TempDb();
+        using var dir = new TempDir();
+        var file = Path.Combine(dir.Path, "a.mp3");
+        File.WriteAllText(file, "content-x");
+        var scanner = new MediaScanner(new SongRepo(temp.Db), new DirectoryRepo(temp.Db),
+            new FakeTagReader(), new SystemFileSystem());
+
+        scanner.ScanFolder(dir.Path);
+
+        var all = new SongRepo(temp.Db).All();
+        var song = Assert.Single(all);
+        using (var s = File.OpenRead(file))
+        {
+            Assert.Equal(AudioKeyGen.FromStream(s), song.AudioKey);
+        }
+    }
+
+    [Fact]
+    public void Scan_persists_embedded_cover_file()
+    {
+        using var temp = new TempDb();
+        using var dir = new TempDir();
+        using var coversDir = new TempDir();
+        File.WriteAllText(Path.Combine(dir.Path, "a.mp3"), "x");
+        var covers = new CoverRepo(coversDir.Path);
+
+        var scanner = new MediaScanner(new SongRepo(temp.Db), new DirectoryRepo(temp.Db),
+            new FakeTagReader { Result = new() { Title = "T", Cover = new byte[] { 1, 2, 3, 4 }, DurationMs = 1000 } },
+            new SystemFileSystem(), covers, null);
+        scanner.ScanFolder(dir.Path);
+
+        var song = Assert.Single(new SongRepo(temp.Db).All());
+        Assert.True(song.HasCover);
+        Assert.Equal(SongCoverSource.Embedded, song.CoverSource);
+        var path = covers.Get(song.Id);   // 封面文件必须已落盘（此前缺失是本 bug 根因）
+        Assert.NotNull(path);
+        Assert.True(File.Exists(path));
+    }
+
+    [Fact]
+    public void Scan_persists_embedded_lyrics_once()
+    {
+        using var temp = new TempDb();
+        using var dir = new TempDir();
+        var file = Path.Combine(dir.Path, "a.mp3");
+        File.WriteAllText(file, "x");
+        var lyrics = new LyricsRepo(temp.Db);
+        var repo = new SongRepo(temp.Db);
+        var tagger = new FakeTagReader { Result = new() { Title = "T", Lyrics = "第一行\n第二行", DurationMs = 1000 } };
+        var scanner = new MediaScanner(repo, new DirectoryRepo(temp.Db), tagger, new SystemFileSystem(), null, lyrics);
+
+        scanner.ScanFolder(dir.Path);
+        var id = repo.All()[0].Id;
+        Assert.True(lyrics.Has(id));
+        Assert.Equal("第一行\n第二行", lyrics.Get(id));
+
+        // 文件变更重扫：已有歌词不覆盖（保留首见内容）
+        File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddSeconds(1));
+        tagger.Result = tagger.Result with { Lyrics = "B" };
+        var second = scanner.ScanFolder(dir.Path);
+        Assert.Equal(1, second.Updated);
+        Assert.Equal("第一行\n第二行", lyrics.Get(id));
+    }
+
+    [Fact]
+    public void Scan_heals_missing_cover_file_for_unchanged_song()
+    {
+        using var temp = new TempDb();
+        using var dir = new TempDir();
+        using var coversDir = new TempDir();
+        var file = Path.Combine(dir.Path, "a.mp3");
+        File.WriteAllText(file, "x");
+        var repo = new SongRepo(temp.Db);
+        // 模拟旧版本遗留：HasCover=true 但封面文件从未落盘，文件未变应走 heal 补存
+        var id = repo.Upsert(new Song
+        {
+            FilePath = file,
+            Title = "T",
+            Format = "mp3",
+            SizeBytes = new FileInfo(file).Length,
+            FileModifiedAt = File.GetLastWriteTimeUtc(file),
+            AudioKey = "c:" + new string('a', 16),
+            HasCover = true,
+            CoverSource = SongCoverSource.Embedded
+        });
+        var covers = new CoverRepo(coversDir.Path);
+        var scanner = new MediaScanner(repo, new DirectoryRepo(temp.Db),
+            new FakeTagReader { Result = new() { Title = "T", Cover = new byte[] { 9, 8, 7 }, DurationMs = 1000 } },
+            new SystemFileSystem(), covers, null);
+
+        var result = scanner.ScanFolder(dir.Path);
+
+        Assert.Equal(1, result.Skipped);
+        Assert.NotNull(covers.Get(id));
+        Assert.True(File.Exists(covers.Get(id)!));
     }
 }

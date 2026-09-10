@@ -51,4 +51,17 @@ public class SystemFileSystemTests
         Assert.Single(files);
         Assert.Equal("a.mp3", files[0].Name);
     }
+
+    [Fact]
+    public void OpenRead_streams_file_contents()
+    {
+        using var dir = new TempDir();
+        var file = Path.Combine(dir.Path, "a.mp3");
+        File.WriteAllText(file, "hello");
+
+        using var s = new SystemFileSystem().OpenRead(file);
+        using var reader = new StreamReader(s);
+
+        Assert.Equal("hello", reader.ReadToEnd());
+    }
 }

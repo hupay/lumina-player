@@ -18,6 +18,7 @@ public sealed partial class NowPlayingViewModel : ObservableObject
     private int _lyricIndex = -1;
     private float[] _magnitudes = [];
     private Bitmap? _cover;
+    private string? _plainLyric;
 
     public NowPlayingViewModel(PlayerController player, AppServices services)
     {
@@ -59,6 +60,27 @@ public sealed partial class NowPlayingViewModel : ObservableObject
         get => _lyricLines;
         private set => SetProperty(ref _lyricLines, value);
     }
+
+    /// <summary>纯文本歌词（无 [mm:ss] 时间轴，LRC 解析不出行时用）：歌词页整段静态展示，不逐行高亮/seek。</summary>
+    public string? PlainLyric
+    {
+        get => _plainLyric;
+        private set
+        {
+            if (SetProperty(ref _plainLyric, value))
+            {
+                OnPropertyChanged(nameof(HasPlainLyric));
+                OnPropertyChanged(nameof(LyricListVisible));
+                OnPropertyChanged(nameof(LyricTextVisible));
+            }
+        }
+    }
+
+    public bool HasPlainLyric => !string.IsNullOrEmpty(_plainLyric);
+
+    /// <summary>歌词页互斥：带时间轴用逐行列表；纯文本用静态整段。</summary>
+    public bool LyricListVisible => IsLyricsTab && !HasPlainLyric;
+    public bool LyricTextVisible => IsLyricsTab && HasPlainLyric;
 
     public int LyricIndex
     {
@@ -122,6 +144,8 @@ public sealed partial class NowPlayingViewModel : ObservableObject
             {
                 OnPropertyChanged(nameof(IsLyricsTab));
                 OnPropertyChanged(nameof(IsQueueTab));
+                OnPropertyChanged(nameof(LyricListVisible));
+                OnPropertyChanged(nameof(LyricTextVisible));
                 if (value == 1) RefreshQueue();
             }
         }
@@ -205,6 +229,7 @@ public sealed partial class NowPlayingViewModel : ObservableObject
         {
             Cover = null;
             LyricLines = [];
+            PlainLyric = null;
             LyricIndex = -1;
             return;
         }
@@ -213,13 +238,21 @@ public sealed partial class NowPlayingViewModel : ObservableObject
         Cover = coverPath is null ? null : new Bitmap(coverPath);
 
         var lrc = _services.Lyrics.Get(song.Id);
-        LyricLines = lrc is null ? [] : LrcParser.Parse(lrc);
+        ApplyLyrics(lrc);
         LyricIndex = -1;
 
         if (lrc is null || !song.HasCover)
         {
             _ = TryEnrichAsync(song);
         }
+    }
+
+    /// <summary>加载歌词文本：带 [mm:ss] 走逐行 LRC；纯文本（解析不出行）走静态整段展示。</summary>
+    private void ApplyLyrics(string? lrc)
+    {
+        var lines = lrc is null ? [] : LrcParser.Parse(lrc);
+        LyricLines = lines;
+        PlainLyric = lines.Count == 0 && !string.IsNullOrWhiteSpace(lrc) ? lrc.Trim() : null;
     }
 
     private void UpdateLyricIndex(TimeSpan position)
@@ -251,7 +284,7 @@ public sealed partial class NowPlayingViewModel : ObservableObject
             if (result.LyricsFetched)
             {
                 var lrc = _services.Lyrics.Get(song.Id);
-                await Dispatcher.UIThread.InvokeAsync(() => LyricLines = lrc is null ? [] : LrcParser.Parse(lrc));
+                await Dispatcher.UIThread.InvokeAsync(() => ApplyLyrics(lrc));
             }
             if (result.CoverFetched)
             {

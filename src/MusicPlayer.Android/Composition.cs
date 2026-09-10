@@ -39,7 +39,7 @@ public static class AndroidComposition
         var directories = new DirectoryRepo(db);
         var lyrics = new LyricsRepo(db);
         var fs = new SafFileSystem(context);
-        var scanner = new MediaScanner(songs, directories, new AndroidTagReader(context), fs);
+        var scanner = new MediaScanner(songs, directories, new AndroidTagReader(context), fs, covers, lyrics);
 
         var http = OnlineHttpClient.Create();
         var itunes = new ItunesClient(http);

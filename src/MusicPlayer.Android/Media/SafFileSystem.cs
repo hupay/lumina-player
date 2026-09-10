@@ -33,18 +33,9 @@ public sealed class SafFileSystem : IFileSystem
         }
     }
 
-    /// <summary>按 content:// URI 读全部字节（通过 ContentResolver），供内容 hash 计算。</summary>
-    public byte[] ReadAllBytes(string path)
-    {
-        try
-        {
-            using var input = _context.ContentResolver!.OpenInputStream(global::Android.Net.Uri.Parse(path))!;
-            using var ms = new MemoryStream();
-            input.CopyTo(ms);
-            return ms.ToArray();
-        }
-        catch { return []; }
-    }
+    /// <summary>按 content:// URI 打开只读流（通过 ContentResolver），供内容 hash 等流式计算。</summary>
+    public Stream OpenRead(string path)
+        => _context.ContentResolver!.OpenInputStream(global::Android.Net.Uri.Parse(path))!;
 
     private IEnumerable<IFileEntry> EnumerateChildren(global::Android.Net.Uri treeUri, string parentDocId, bool recursive)
     {
