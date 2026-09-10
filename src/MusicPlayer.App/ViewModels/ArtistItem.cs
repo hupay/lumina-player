@@ -16,7 +16,7 @@ public sealed partial class ArtistItem : ObservableObject
         _service = service;
         if (service.GetLocalPath(artist.Name) is { } local)
         {
-            Cover = new Bitmap(local);
+            Cover = BitmapDecoding.Load(local, 256);   // 头像位远小于原图，按 256px 解码省内存
         }
         else
         {
@@ -40,7 +40,7 @@ public sealed partial class ArtistItem : ObservableObject
         var path = await _service.FetchAsync(Artist.Name);
         if (path is not null)
         {
-            Cover = new Bitmap(path); // 在 UI 线程恢复（从 UI 线程发起）
+            Cover = BitmapDecoding.Load(path, 256); // 在 UI 线程恢复（从 UI 线程发起）
         }
     }
 }

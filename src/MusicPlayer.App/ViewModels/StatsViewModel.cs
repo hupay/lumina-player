@@ -184,7 +184,7 @@ public sealed partial class StatsViewModel : ObservableObject
             var key = d.ToString("yyyy-MM-dd");
             var song = perDay.TryGetValue(key, out var s) ? s : null;
             var path = song is null ? null : _services.Covers.Get(song.Id);
-            var cover = path is null ? null : new Bitmap(path);
+            var cover = path is null ? null : BitmapDecoding.Load(path, 256);   // 日历格子里的缩略图
             var (started, closed) = _services.StatsQuery.DayEvents(key);
             CalendarDays.Add(new CalendarDay(day, Cn[d.DayOfWeek], song, cover, d == today, started, closed) { DayKey = key });
         }

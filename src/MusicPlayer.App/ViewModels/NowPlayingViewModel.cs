@@ -212,7 +212,7 @@ public sealed partial class NowPlayingViewModel : ObservableObject
         Dispatcher.UIThread.Post(() =>
         {
             var path = _services.Covers.Get(songId);
-            Cover = path is null ? null : new Bitmap(path);
+            Cover = path is null ? null : BitmapDecoding.Load(path, 512);
         });
     }
 
@@ -235,7 +235,7 @@ public sealed partial class NowPlayingViewModel : ObservableObject
         }
 
         var coverPath = _services.Covers.Get(song.Id);
-        Cover = coverPath is null ? null : new Bitmap(coverPath);
+        Cover = coverPath is null ? null : BitmapDecoding.Load(coverPath, 512);
 
         var lrc = _services.Lyrics.Get(song.Id);
         ApplyLyrics(lrc);
@@ -289,7 +289,7 @@ public sealed partial class NowPlayingViewModel : ObservableObject
             if (result.CoverFetched)
             {
                 var coverPath = _services.Covers.Get(song.Id);
-                await Dispatcher.UIThread.InvokeAsync(() => Cover = coverPath is null ? null : new Bitmap(coverPath));
+                await Dispatcher.UIThread.InvokeAsync(() => Cover = coverPath is null ? null : BitmapDecoding.Load(coverPath, 512));
             }
         }
         catch
