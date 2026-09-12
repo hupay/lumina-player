@@ -21,6 +21,8 @@ public static class MetadataSync
             if (!string.IsNullOrWhiteSpace(dto.Title) && local.Title != dto.Title) { local.Title = dto.Title; changed = true; }
             if (!string.IsNullOrWhiteSpace(dto.Artist) && local.Artist != dto.Artist) { local.Artist = dto.Artist; changed = true; }
             if (!string.IsNullOrWhiteSpace(dto.Album) && local.Album != dto.Album) { local.Album = dto.Album; changed = true; }
+            // 时长：**仅在本地为空时补**（绝不覆盖）。让"已同步、还没等到扫描"的行下次同步就能去掉列表里的 "-:--"。
+            if (local.DurationMs is null && dto.DurationMs is > 0) { local.DurationMs = dto.DurationMs; changed = true; }
             if (changed)
             {
                 songs.Upsert(local);

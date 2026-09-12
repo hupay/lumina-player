@@ -253,7 +253,9 @@ public sealed class LanSyncServer : IDisposable
             // 用对端清单里的元数据登记入库（否则上传的歌进不了 PC 媒体库、其歌单被跳过）
             var meta = FindRemoteMeta(key);
             var fmt = string.IsNullOrWhiteSpace(meta?.Format) ? "audio" : meta!.Format;
-            var dest = Path.Combine(dir, $"{key}.{fmt}");
+            // 落盘名经 LanSyncProtocol.ToFileName：key 的 "c:" 冒号会让 Path.Combine 认为第二段是 rooted 路径而**丢弃 dir**
+            // （文件被写到进程 CWD，库里存下依赖 CWD 的 FilePath），同时防对端下发 "../" 穿越。
+            var dest = Path.Combine(dir, LanSyncProtocol.ToFileName(key, fmt));
             await File.WriteAllBytesAsync(dest, req.Body);
 
             // 按内容 hash 去重：PC 库若已有同内容的歌（哪怕 audioKey 不同，因路径派生导致跨端 key 不一致），不再新增行，避免歌曲表重复（点：PC歌曲表重复）
@@ -267,6 +269,8 @@ public sealed class LanSyncServer : IDisposable
             }
 
             RegisterUploadedSong(key, dest, meta);
+            // 刚入库的歌也进了 PC 库：就地更新内容索引。**不要整表置空**——那会让下次上传触发 BuildContentShaSet 重读全库文件算 hash。
+            _pcContentShas?.Add(contentSha);
             Log.Info($"LAN同步 /file upload key={key} bytes={req.Body.Length} format={fmt} -> 200 ok");
             _syncLog.Add(meta?.Title ?? "", "", null, "Android", "success", $"上传歌曲：{meta?.Title ?? key}");
             await WriteText(stream, 200, "ok");
@@ -396,6 +400,7 @@ public sealed class LanSyncServer : IDisposable
             Album = meta?.Album ?? "",
             Format = string.IsNullOrWhiteSpace(meta?.Format) ? "audio" : meta!.Format,
             SizeBytes = meta?.SizeBytes,
+            DurationMs = meta is { DurationMs: > 0 } m ? m.DurationMs : null, // 有则写入，避免列表显示 "-:--"
             AddedAt = DateTime.UtcNow,
             HasCover = false,
             CoverSource = SongCoverSource.None
@@ -413,6 +418,7 @@ public sealed class LanSyncServer : IDisposable
             {
                 AudioKey = s.AudioKey, Title = s.DisplayTitle, Artist = s.DisplayArtist,
                 Album = s.DisplayAlbum, SizeBytes = s.SizeBytes ?? 0,
+                DurationMs = s.DurationMs, // 带时长上报，手机端登记时不至于永远显示 "-:--"
                 Format = s.Format, HasCover = s.HasCover, HasLyrics = _lyrics.Has(s.Id)
             });
         }

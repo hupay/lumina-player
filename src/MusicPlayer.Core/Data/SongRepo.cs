@@ -1,9 +1,13 @@
 using System.Globalization;
 using Microsoft.Data.Sqlite;
+using MusicPlayer.Core.IO;
 using MusicPlayer.Core.Metadata;
 using MusicPlayer.Core.Models;
 
 namespace MusicPlayer.Core.Data;
+
+/// <summary>"清理重复"结果：Removed = 删除的重复记录数，Rekeyed = 补齐内容标识（audio_key 迁移为内容 hash）的行数。</summary>
+public sealed record DedupeResult(int Removed, int Rekeyed);
 
 public sealed class SongRepo(Database db)
 {
@@ -34,6 +38,70 @@ public sealed class SongRepo(Database db)
         return (long)(cmd.ExecuteScalar() ?? song.Id);
     }
 
+    /// <summary>
+    /// 把"扫描到的同一内容文件"并入既有行（内容 hash 相同、path 不同），就地补全字段，避免同一首歌两条记录。
+    /// <para>
+    /// <b>必须用显式 UPDATE，绝不能用 <see cref="Upsert"/>：</b>Upsert 的 INSERT 列不含 id、冲突键是 path，
+    /// 改写 path 后再 Upsert 会因"新 path 无冲突"而变成纯 INSERT（新自增 id）→ 原行原地不动、一行变两行，
+    /// 且歌单条目 / 播放历史 / 歌词 / 封面（<c>covers/{id}</c>）的引用全部指向被抛弃的旧 id。
+    /// （扫描跳过分支里那处 <c>songs.Upsert(prev)</c> 之所以安全，是因为它不改 path —— 别照抄到这里。）
+    /// </para>
+    /// <para>
+    /// 字段规则：<paramref name="rewritePath"/> 为真才改写 path；title/format/size_bytes/file_modified_at/audio_key 总是覆盖
+    /// （扫描是"文件事实"的来源，title 由 <see cref="MediaLibrary.MediaScanner"/> 保证非空）；
+    /// artist / album / album_artist / genre 与 year / track / disc / duration_ms <b>仅当标签值非空（非 null）才覆盖</b>
+    /// —— 保留同步下来的元数据，与 <see cref="Online.MetadataSync"/> 的"空不覆盖"规则一致；
+    /// has_cover / cover_source 仅在有内嵌封面时置位，<b>不因标签无封面而清掉已同步的封面</b>；
+    /// added_at / play_count / total_play_ms / last_played_at 与所有引用关系一律不动。
+    /// </para>
+    /// </summary>
+    public void AbsorbScannedFile(long id, Song scanned, bool rewritePath)
+    {
+        using var conn = db.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            UPDATE songs SET
+              path = CASE WHEN $rewrite = 1 THEN $path ELSE path END,
+              title = $title,
+              artist = CASE WHEN $artist <> '' THEN $artist ELSE artist END,
+              album = CASE WHEN $album <> '' THEN $album ELSE album END,
+              album_artist = CASE WHEN $albumArtist <> '' THEN $albumArtist ELSE album_artist END,
+              genre = CASE WHEN $genre <> '' THEN $genre ELSE genre END,
+              year = COALESCE($year, year),
+              track = COALESCE($track, track),
+              disc = COALESCE($disc, disc),
+              duration_ms = COALESCE($duration, duration_ms),
+              format = $format,
+              size_bytes = $size,
+              file_modified_at = $mtime,
+              has_cover = CASE WHEN $hasCover = 1 THEN 1 ELSE has_cover END,
+              cover_source = CASE WHEN $hasCover = 1 THEN $coverSource ELSE cover_source END,
+              audio_key = $audioKey
+            WHERE id = $id
+            """;
+        cmd.Parameters.AddWithValue("$id", id);
+        cmd.Parameters.AddWithValue("$rewrite", rewritePath ? 1 : 0);
+        cmd.Parameters.AddWithValue("$path", scanned.FilePath);
+        cmd.Parameters.AddWithValue("$title", scanned.Title ?? "");
+        cmd.Parameters.AddWithValue("$artist", scanned.Artist ?? "");
+        cmd.Parameters.AddWithValue("$album", scanned.Album ?? "");
+        cmd.Parameters.AddWithValue("$albumArtist", scanned.AlbumArtist ?? "");
+        cmd.Parameters.AddWithValue("$genre", scanned.Genre ?? "");
+        cmd.Parameters.AddWithValue("$year", (object?)scanned.Year ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$track", (object?)scanned.Track ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$disc", (object?)scanned.Disc ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$duration", (object?)scanned.DurationMs ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$format", scanned.Format ?? "");
+        cmd.Parameters.AddWithValue("$size", (object?)scanned.SizeBytes ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("$mtime", scanned.FileModifiedAt is { } m
+            ? m.ToString("o", CultureInfo.InvariantCulture)
+            : DBNull.Value);
+        cmd.Parameters.AddWithValue("$hasCover", scanned.HasCover ? 1 : 0);
+        cmd.Parameters.AddWithValue("$coverSource", scanned.CoverSource.ToString());
+        cmd.Parameters.AddWithValue("$audioKey", scanned.AudioKey ?? "");
+        cmd.ExecuteNonQuery();
+    }
+
     public Song? GetById(long id)
     {
         using var conn = db.Open();
@@ -54,21 +122,6 @@ public sealed class SongRepo(Database db)
         using var conn = db.Open();
         return Query(conn, $"SELECT {Columns} FROM songs WHERE audio_key=$k", c => c.Parameters.AddWithValue("$k", audioKey), ReadSong)
             .FirstOrDefault();
-    }
-
-    /// <summary>为 audio_key 为空的在库歌曲按 path+size+mtime 回填（老库迁移/首次启用同步用）。</summary>
-    public int BackfillAudioKeys()
-    {
-        var count = 0;
-        foreach (var s in All())
-        {
-            if (s.AudioKey.Length > 0 || !File.Exists(s.FilePath)) continue;
-            var info = new FileInfo(s.FilePath);
-            s.AudioKey = AudioKeyGen.Compute(s.FilePath, info.Length, info.LastWriteTimeUtc);
-            Upsert(s);
-            count++;
-        }
-        return count;
     }
 
     public IReadOnlyList<Song> All()
@@ -228,29 +281,37 @@ public sealed class SongRepo(Database db)
     }
 
     /// <summary>
-    /// 按内容 key（"c:" 前缀）去重：同一首歌多份记录（旧库遗留/跨端不一致导致）只保留一份，
-    /// 把重复项的歌单条目/播放历史/歌词转移到保留项，再删除。返回删除的重复数。
-    /// 保留项：优先"非 sync 目录且文件存在"，其次路径更短的，最后任意。
+    /// 按内容 hash 归并 + 迁移：同一首歌多份记录（旧库遗留 / 跨端 path 不一致导致）只保留一份，
+    /// 把重复项的歌单条目 / 播放历史 / 歌词转移到保留项后删除；同时把本轮算出的内容 hash **写回** <c>audio_key</c>
+    /// （含只有单行的组）—— 存量旧格式 key（path+size+mtime 派生）就是这样一次性迁移成"跨端一致的内容 hash"的。
     /// <paramref name="contentHasher"/>：对非 c: 前缀的行提供内容 hash（Android 的 content:// 需经 ContentResolver 读字节；默认用 File）。
     /// </summary>
-    public int DedupeByContentKey(Func<string, string?>? contentHasher = null, Action<int, int>? progress = null)
+    /// <remarks>
+    /// 只哈希一遍：<see cref="GroupByContentHash"/> 的结果同时供"补 key"与"归并"两步使用。
+    /// 保留优先级：**歌单中引用的记录优先**（删非歌单的，避免歌单悬空）> **path 落在已注册扫描目录内**
+    /// （扫描行胜出 → 时长/标题立刻正确，且下一轮扫描按 path 命中直接跳过，省掉一次全量重算 hash）> 非 sync 路径 > 路径短 > id。
+    /// </remarks>
+    public DedupeResult DedupeByContentKey(Func<string, string?>? contentHasher = null, Action<int, int>? progress = null)
     {
         // 以"内容 hash"为归并键：c: 前缀直接用其 key；旧格式 key（未迁移）的文件若可读则重算内容 hash 并入同组，
         // 这样"已迁移的 c: 拷贝"与"旧 key 的同内容拷贝"会被归到一起删成一份。
         // 进度为**文件粒度**（逐行报告"已处理 x/总数"），大文件 hash 是耗时点，卡在哪能看到停在哪个数。
         var byHash = GroupByContentHash(contentHasher, progress);
 
-        // 保留优先级：**歌单中引用的记录优先**（删非歌单的，避免歌单悬空）> 非 sync 路径 > 路径短 > id
         var inPlaylist = PlaylistSongIds();
+        var scannedFolders = new DirectoryRepo(db).All();
 
-        int removed = 0;
         using var conn = db.Open();
         using var tx = conn.BeginTransaction();
+        var rekeyed = RekeyGroups(conn, byHash); // 先补 key，保证幸存行也已是内容 hash
+
+        int removed = 0;
         foreach (var g in byHash.Values)
         {
             if (g.Count <= 1) continue;
             var ordered = g
                 .OrderBy(s => inPlaylist.Contains(s.Id) ? 0 : 1)
+                .ThenBy(s => PathScope.IsUnderAny(s.FilePath, scannedFolders) ? 0 : 1)
                 .ThenBy(s => KeepRank(s))
                 .ThenBy(s => s.FilePath.Length)
                 .ThenBy(s => s.Id)
@@ -267,7 +328,33 @@ public sealed class SongRepo(Database db)
             }
         }
         tx.Commit();
-        return removed;
+        return new DedupeResult(removed, rekeyed);
+    }
+
+    /// <summary>
+    /// 把本轮解析出的内容 hash 写回各行 <c>audio_key</c>（**含只有单行的组**，否则孤立的老行永远迁不完），返回改写行数。
+    /// 硬性约束：① **只写 "c:" 前缀的键** —— <see cref="GroupByContentHash"/> 对读不到内容的行用 "legacy:"+id 占位，
+    /// 那个占位符绝不能落库（读不到的行保持原样，随后由 <see cref="DeleteUnreadableSongs"/> 当悬空行清掉）；
+    /// ② 走事务连接的 UPDATE，不能调 <see cref="Upsert"/>（会另开连接 → 可能 database is locked，8-31 踩过这个坑）；
+    /// ③ 幂等（已是目标值则跳过），故"第二次跑 <c>Rekeyed == 0</c>"可当作迁移完成的信号。
+    /// </summary>
+    private static int RekeyGroups(SqliteConnection conn, Dictionary<string, List<Song>> byHash)
+    {
+        var rekeyed = 0;
+        foreach (var (key, group) in byHash)
+        {
+            if (!key.StartsWith("c:", StringComparison.Ordinal)) continue;
+            foreach (var song in group)
+            {
+                if (string.Equals(song.AudioKey, key, StringComparison.Ordinal)) continue;
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = "UPDATE songs SET audio_key=$key WHERE id=$id";
+                cmd.Parameters.AddWithValue("$key", key);
+                cmd.Parameters.AddWithValue("$id", song.Id);
+                rekeyed += cmd.ExecuteNonQuery();
+            }
+        }
+        return rekeyed;
     }
 
     /// <summary>
@@ -319,6 +406,18 @@ public sealed class SongRepo(Database db)
     {
         var byHash = GroupByContentHash(contentHasher, progress);
         return byHash.Values.Sum(g => Math.Max(0, g.Count - 1));
+    }
+
+    /// <summary>
+    /// 统计尚未迁到内容 hash 的记录数（<c>audio_key</c> 为空或非 "c:" 前缀）。供"清理重复"预览提示"另有 N 条待补齐内容标识"：
+    /// 存量旧格式 key 的行必须跑一次清理才会被 <see cref="DedupeByContentKey"/> 补成内容 hash，不提示的话用户看到"未发现重复"就不会点。
+    /// </summary>
+    public int CountRowsWithoutContentKey()
+    {
+        using var conn = db.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT COUNT(*) FROM songs WHERE audio_key = '' OR audio_key NOT LIKE 'c:%'";
+        return Convert.ToInt32(cmd.ExecuteScalar() ?? 0);
     }
 
     /// <summary>按内容 hash 分组：c: 前缀直接用其 key；否则经 contentHasher 或读文件重算；读不到各自独立。逐行报文件粒度进度。</summary>

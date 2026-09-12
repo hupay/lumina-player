@@ -19,9 +19,9 @@ public class SongRepoDedupeTests
         var pl = playlists.Create("歌单");
         playlists.AddSong(pl, inPlaylist);
 
-        var removed = songs.DedupeByContentKey();
+        var result = songs.DedupeByContentKey();
 
-        Assert.Equal(1, removed);
+        Assert.Equal(1, result.Removed);
         var left = songs.All();
         Assert.Single(left);
         Assert.Equal(inPlaylist, left[0].Id);             // 保留歌单中引用的记录
@@ -38,9 +38,9 @@ public class SongRepoDedupeTests
         var real = songs.Upsert(new Song { FilePath = @"C:\Music\A.mp3", Title = "A", AudioKey = "c:AAA", Format = "mp3" });
         var sync = songs.Upsert(new Song { FilePath = @"C:\Users\x\AppData\Local\MusicPlayer\sync\A.mp3", Title = "A", AudioKey = "c:AAA", Format = "mp3" });
 
-        var removed = songs.DedupeByContentKey();
+        var result = songs.DedupeByContentKey();
 
-        Assert.Equal(1, removed);
+        Assert.Equal(1, result.Removed);
         Assert.Equal(real, songs.All()[0].Id);
     }
 
@@ -61,9 +61,9 @@ public class SongRepoDedupeTests
         songs.Upsert(new Song { FilePath = f1, Title = "A", AudioKey = sha, Format = "mp3" });
         songs.Upsert(new Song { FilePath = f2, Title = "A", AudioKey = "abcdef123456", Format = "mp3" });
 
-        var removed = songs.DedupeByContentKey();
+        var result = songs.DedupeByContentKey();
 
-        Assert.Equal(1, removed);
+        Assert.Equal(1, result.Removed);
         Assert.Single(songs.All());
     }
 
@@ -75,7 +75,7 @@ public class SongRepoDedupeTests
         songs.Upsert(new Song { FilePath = "a.mp3", Title = "A", AudioKey = "c:A", Format = "mp3" });
         songs.Upsert(new Song { FilePath = "b.mp3", Title = "B", AudioKey = "c:B", Format = "mp3" });
 
-        Assert.Equal(0, songs.DedupeByContentKey());
+        Assert.Equal(0, songs.DedupeByContentKey().Removed);
         Assert.Equal(2, songs.All().Count);
     }
 
@@ -103,9 +103,9 @@ public class SongRepoDedupeTests
         songs.Upsert(new Song { FilePath = "content://media/external/downloads/1", Title = "A", AudioKey = "legacy-key-1", Format = "flac" });
         songs.Upsert(new Song { FilePath = "content://media/external/downloads/2", Title = "A", AudioKey = "legacy-key-2", Format = "flac" });
 
-        var removed = songs.DedupeByContentKey(_ => sha); // 假 hasher：两行都返回同内容 hash
+        var result = songs.DedupeByContentKey(_ => sha); // 假 hasher：两行都返回同内容 hash
 
-        Assert.Equal(1, removed);
+        Assert.Equal(1, result.Removed);
         Assert.Single(songs.All());
     }
 
@@ -154,9 +154,9 @@ public class SongRepoDedupeTests
         lyrics.Upsert(keep, "keep-lrc", "local");
         lyrics.Upsert(dup, "dup-lrc", "local"); // 保留项已有歌词 + 重复项也有 → 之前会 UNIQUE 冲突
 
-        var removed = songs.DedupeByContentKey(); // 不应抛异常
+        var result = songs.DedupeByContentKey(); // 不应抛异常
 
-        Assert.Equal(1, removed);
+        Assert.Equal(1, result.Removed);
         Assert.Single(songs.All());
         Assert.Equal("keep-lrc", lyrics.Get(keep)); // 保留保留项歌词
         Assert.Null(lyrics.Get(dup));               // 重复项歌词已删
@@ -172,9 +172,9 @@ public class SongRepoDedupeTests
         InsertHistory(temp.Db, keep, "2026-08-31", 3, 120);
         InsertHistory(temp.Db, dup, "2026-08-31", 2, 80); // 同一天 → 累加，不冲突
 
-        var removed = songs.DedupeByContentKey();
+        var result = songs.DedupeByContentKey();
 
-        Assert.Equal(1, removed);
+        Assert.Equal(1, result.Removed);
         var (count, ms) = GetHistory(temp.Db, keep, "2026-08-31");
         Assert.Equal(5, count);
         Assert.Equal(200, ms);
@@ -231,7 +231,101 @@ public class SongRepoDedupeTests
         songs.Upsert(new Song { FilePath = "content://media/external/downloads/1", Title = "A", AudioKey = "legacy-key-1", Format = "flac" });
         songs.Upsert(new Song { FilePath = "content://media/external/downloads/2", Title = "A", AudioKey = "legacy-key-2", Format = "flac" });
 
-        Assert.Equal(0, songs.DedupeByContentKey());
+        Assert.Equal(0, songs.DedupeByContentKey().Removed);
         Assert.Equal(2, songs.All().Count);
+    }
+
+    [Fact]
+    public void DedupeByContentKey_backfills_content_key_for_unique_row()
+    {
+        using var temp = new TempDb();
+        using var dir = new TempDir();
+        var file = Path.Combine(dir.Path, "a.mp3");
+        File.WriteAllText(file, "content-x");
+        var expected = AudioKeyGen.FromContent(File.ReadAllBytes(file));
+        var songs = new SongRepo(temp.Db);
+        // 只有单行（没有同内容孪生行）也要被补成内容 hash：否则扫描按内容 hash 认不出这行，
+        // 会一直拿"同一首歌两条记录"的状态僵着。
+        songs.Upsert(new Song { FilePath = file, Title = "A", AudioKey = "ABCDEF123456", Format = "mp3" });
+
+        var result = songs.DedupeByContentKey();
+
+        Assert.Equal(0, result.Removed);
+        Assert.Equal(1, result.Rekeyed);
+        Assert.NotNull(songs.GetByAudioKey(expected));
+        // 幂等：再跑一次不再改写 —— "Rekeyed == 0" 即迁移完成的信号
+        Assert.Equal(0, songs.DedupeByContentKey().Rekeyed);
+    }
+
+    [Fact]
+    public void DedupeByContentKey_never_persists_legacy_placeholder_key()
+    {
+        using var temp = new TempDb();
+        var songs = new SongRepo(temp.Db);
+        // 读不到内容（content:// 且无 hasher）→ 分组键是 "legacy:"+id 占位符，**绝不能**写回 audio_key
+        songs.Upsert(new Song { FilePath = "content://media/external/audio/media/1", Title = "A", AudioKey = "OLDLONGKEY", Format = "mp3" });
+
+        var result = songs.DedupeByContentKey();
+
+        Assert.Equal(0, result.Rekeyed);
+        Assert.Equal("OLDLONGKEY", songs.All()[0].AudioKey);
+    }
+
+    [Fact]
+    public void DedupeByContentKey_prefers_row_inside_registered_folder()
+    {
+        using var temp = new TempDb();
+        using var dir = new TempDir();
+        var songs = new SongRepo(temp.Db);
+        new DirectoryRepo(temp.Db).Upsert(dir.Path); // 注册为扫描目录
+        // 两行都不在歌单、path 长度也不同：注册目录内那行（扫描来的，时长/标题正确）应胜出，
+        // 否则清理完列表里仍是那条 "-:--" 的同步登记行，看起来像没修好。
+        var scanned = songs.Upsert(new Song { FilePath = Path.Combine(dir.Path, "a.mp3"), Title = "A", AudioKey = "c:X", Format = "mp3" });
+        songs.Upsert(new Song { FilePath = "content://media/external/audio/media/1", Title = "A", AudioKey = "c:X", Format = "mp3" });
+
+        var result = songs.DedupeByContentKey();
+
+        Assert.Equal(1, result.Removed);
+        Assert.Equal(scanned, songs.All()[0].Id);
+    }
+
+    [Fact]
+    public void DedupeByContentKey_rekeys_survivor_of_merged_group()
+    {
+        using var temp = new TempDb();
+        using var dir = new TempDir();
+        var f1 = Path.Combine(dir.Path, "a.mp3");
+        var f2 = Path.Combine(dir.Path, "b.mp3");
+        File.WriteAllText(f1, "same-bytes");
+        File.WriteAllText(f2, "same-bytes");
+        var expected = AudioKeyGen.FromContent(File.ReadAllBytes(f1));
+        var songs = new SongRepo(temp.Db);
+        // 两个不同 path、同内容、都是旧格式 key → 归并成一行，且幸存行也已是内容 hash
+        songs.Upsert(new Song { FilePath = f1, Title = "A", AudioKey = "OLDKEY1", Format = "mp3" });
+        songs.Upsert(new Song { FilePath = f2, Title = "A", AudioKey = "OLDKEY2", Format = "mp3" });
+
+        var result = songs.DedupeByContentKey();
+
+        Assert.Equal(1, result.Removed);
+        var left = songs.All();
+        Assert.Single(left);
+        Assert.Equal(expected, left[0].AudioKey);
+    }
+
+    [Fact]
+    public void DedupeByContentKey_with_hasher_rekeys_content_uri_rows()
+    {
+        using var temp = new TempDb();
+        var songs = new SongRepo(temp.Db);
+        var sha = AudioKeyGen.FromContent(System.Text.Encoding.UTF8.GetBytes("same"));
+        songs.Upsert(new Song { FilePath = "content://media/external/audio/media/1", Title = "A", AudioKey = "old-1", Format = "flac" });
+        songs.Upsert(new Song { FilePath = "content://media/external/audio/media/2", Title = "A", AudioKey = "old-2", Format = "flac" });
+
+        var result = songs.DedupeByContentKey(_ => sha);
+
+        Assert.Equal(1, result.Removed);
+        Assert.Equal(2, result.Rekeyed); // 补 key 在归并之前：两行都先被补成本轮算出的内容 hash
+        Assert.Single(songs.All());
+        Assert.Equal(sha, songs.All()[0].AudioKey);
     }
 }

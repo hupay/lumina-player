@@ -2,6 +2,22 @@ using System;
 
 namespace MusicPlayer.Core.Data;
 
+/// <summary>
+/// "清理重复"预览（dry-run，不落盘）：Duplicates = 按内容 hash 的重复记录数；
+/// PendingRekey = 尚未迁到内容 hash（旧格式 path 派生 key）的记录数 —— 这些行不点一次清理就不会被迁移。
+/// </summary>
+public sealed record DuplicatePreview(int Duplicates, int PendingRekey);
+
+/// <summary>
+/// "清理重复"结果：Removed = 删除的重复记录数，Orphans = 删除的悬空（文件读不到）记录数，
+/// Rekeyed = 补齐内容标识（audio_key 迁移为内容 hash）的行数。
+/// </summary>
+public sealed record CleanupResult(int Removed, int Orphans, int Rekeyed)
+{
+    /// <summary>本次删掉的记录总数（重复 + 悬空）。</summary>
+    public int Total => Removed + Orphans;
+}
+
 /// <summary>局域网同步的平台服务接口（Windows 管理防火墙规则；Android 管理广播/连接）。UI 只依赖本接口。</summary>
 public interface ILanSync
 {
@@ -35,11 +51,14 @@ public interface ILanSync
     /// <summary>清除记忆的连接（地址/key/对端显示名）并停用（Windows 服务端空实现）。</summary>
     void ForgetMemory();
 
-    /// <summary>统计媒体库按内容 hash 的重复记录数（dry-run，不修改），供"清理重复"预览。</summary>
-    int CountDuplicateRecords();
+    /// <summary>统计待清理量（dry-run，不修改），供"清理重复"预览。</summary>
+    DuplicatePreview PreviewDuplicates();
 
-    /// <summary>按内容 hash 清理媒体库重复记录（同一内容只留 1 条，转移引用），返回删除的记录数。</summary>
-    int CleanupDuplicateRecords(Action<int, int>? progress = null);
+    /// <summary>
+    /// 清理媒体库：按内容 hash 归并重复记录（同一内容只留 1 条，转移引用）+ 把旧格式 key 就地补成内容 hash
+    /// + 删除文件读不到的悬空记录。
+    /// </summary>
+    CleanupResult CleanupDuplicateRecords(Action<int, int>? progress = null);
 
     /// <summary>扫描同步下载目录的重复文件（同一内容 hash 多份，跳过仍被在库歌曲引用的文件），返回应删除的文件名。</summary>
     IReadOnlyList<string> ScanSyncDuplicates();

@@ -19,6 +19,8 @@ public sealed class LanSongDto
     [JsonPropertyName("artist")] public string Artist { get; set; } = "";
     [JsonPropertyName("album")] public string Album { get; set; } = "";
     [JsonPropertyName("sizeBytes")] public long SizeBytes { get; set; }
+    /// <summary>时长（毫秒）。可空：旧版对端不发该字段时不写库，避免把已知时长覆盖成 0。</summary>
+    [JsonPropertyName("durationMs")] public int? DurationMs { get; set; }
     /// <summary>音频格式（如 mp3/flac），用于下载文件名用真实扩展名保存、且可被扫描器识别。</summary>
     [JsonPropertyName("format")] public string Format { get; set; } = "";
     [JsonPropertyName("hasCover")] public bool HasCover { get; set; }

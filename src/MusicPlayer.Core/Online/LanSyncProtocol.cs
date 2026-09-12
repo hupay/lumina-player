@@ -29,6 +29,27 @@ public static class LanSyncProtocol
     /// <summary>计算音频内容 SHA-256（小写十六进制），传输两端校验完整性。</summary>
     public static string Sha256Hex(byte[] data) => Convert.ToHexStringLower(SHA256.HashData(data));
 
+    /// <summary>
+    /// audio_key + 扩展名 → 可安全落盘的文件名。key 形如 <c>c:&lt;64 位十六进制&gt;</c>，其中的冒号在 Windows 上会被当成盘符分隔符：
+    /// <c>Path.Combine(dir, "c:AB….mp3")</c> 因第二段 <see cref="Path.IsPathRooted"/> 为真而**丢弃 dir**、返回 drive-relative 路径，
+    /// 结果文件被写到进程当前工作目录、库里还存下依赖 CWD 解析的 FilePath（换了工作目录这首歌就失效）。
+    /// 同时把对端下发的片段压成单层安全名（去掉路径分隔符），避免 <c>../</c> 之类的目录穿越。
+    /// 注意：Android 的 MediaStore 允许 DisplayName 含冒号，那边不用本方法，避免已下载文件命名分裂。
+    /// </summary>
+    public static string ToFileName(string? audioKey, string? format)
+        => $"{SanitizeSegment(audioKey, "audio")}.{SanitizeSegment(format, "audio")}";
+
+    /// <summary>把对端下发的任意片段压成单层安全文件名片段：空 → fallback；丢弃路径分隔符与文件名非法字符。</summary>
+    private static string SanitizeSegment(string? raw, string fallback)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return fallback;
+        var invalid = Path.GetInvalidFileNameChars();
+        var clean = new string(raw
+            .Where(ch => ch is not (':' or '/' or '\\') && Array.IndexOf(invalid, ch) < 0)
+            .ToArray());
+        return clean.Length == 0 ? fallback : clean;
+    }
+
     /// <summary>一条可粘贴的连接地址：baseUrl + 校验 key + 过期时刻。</summary>
     public sealed record LanAccessAddress(string BaseUrl, string Key, long ExpiresAt);
 

@@ -25,8 +25,9 @@ public sealed partial class MainViewModel : ObservableObject
         services.Stats.RecordLaunch();
         // 清理时钟异常产生的脏统计时长
         try { services.Stats.Sanitize(); } catch { }
-        // audio_key 由扫描器按内容 hash 迁移为统一跨端 key（c: 前缀）；旧库在首次扫描时自动补齐。
-        // 旧 BackfillAudioKeys 会填 path 派生 key（跨端不一致），已弃用，改由 MediaScanner 迁移。
+        // audio_key = 内容 hash（c: 前缀），是跨端（同步/去重/备份）的统一身份。旧库迁移有两条路：
+        // ① 扫描走得到的行：MediaScanner 在读标签时重算内容 hash，按 path 命中就地改写；
+        // ② 扫描走不到的行（如同步登记用的 MediaStore URI 行）：由设置页「清理重复」→ SongRepo.RekeyGroups 补。
 
         var saved = services.Settings.GetPlayback();
         ThemeService.ApplyAccent(saved.AccentColor);

@@ -43,4 +43,24 @@ public class MetadataSyncTests
         Assert.Equal("新", s.Title);
         Assert.Equal("旧歌", s.Artist); // 空不被覆盖
     }
+
+    [Fact]
+    public void Apply_fills_missing_duration_only()
+    {
+        using var temp = new TempDb();
+        var songs = new SongRepo(temp.Db);
+        songs.Upsert(new Song { FilePath = "a.mp3", Title = "T", AudioKey = "K1", DurationMs = null });
+        songs.Upsert(new Song { FilePath = "b.mp3", Title = "T", AudioKey = "K2", DurationMs = 1234 });
+
+        var remote = new LanManifestDto();
+        remote.Songs.Add(new LanSongDto { AudioKey = "K1", DurationMs = 5000 });
+        remote.Songs.Add(new LanSongDto { AudioKey = "K2", DurationMs = 5000 });
+        remote.Songs.Add(new LanSongDto { AudioKey = "K3", DurationMs = 5000 }); // 本地无此歌
+
+        var n = MetadataSync.Apply(remote, songs);
+
+        Assert.Equal(1, n);
+        Assert.Equal(5000, songs.GetByAudioKey("K1")!.DurationMs); // 本地为空 → 补（列表里不再显示 "-:--"）
+        Assert.Equal(1234, songs.GetByAudioKey("K2")!.DurationMs); // 本地已有 → 绝不覆盖
+    }
 }

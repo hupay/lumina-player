@@ -432,6 +432,7 @@ public sealed class AndroidLanSync : ILanSync
             {
                 AudioKey = s.AudioKey, Title = s.DisplayTitle, Artist = s.DisplayArtist,
                 Album = s.DisplayAlbum, SizeBytes = s.SizeBytes ?? 0,
+                DurationMs = s.DurationMs, // 带时长上报，PC 端登记时不至于永远显示 "-:--"
                 Format = s.Format, HasCover = s.HasCover, HasLyrics = _lyrics.Has(s.Id)
             });
         }
@@ -480,18 +481,20 @@ public sealed class AndroidLanSync : ILanSync
         }
     }
 
-    /// <summary>统计媒体库按内容 hash 的重复记录数（dry-run；content:// 经 ContentResolver 读字节算 hash）。</summary>
-    public int CountDuplicateRecords() => _songs.CountContentDuplicates(HashContentUri);
+    /// <summary>统计待清理量（dry-run；content:// 经 ContentResolver 读字节算 hash）。</summary>
+    public DuplicatePreview PreviewDuplicates() => new(
+        _songs.CountContentDuplicates(HashContentUri),
+        _songs.CountRowsWithoutContentKey());
 
-    /// <summary>按内容 hash 清理媒体库重复记录（同内容只留 1 条，转移引用；content:// 经 ContentResolver 读流算 hash），返回删除的记录数。</summary>
-    public int CleanupDuplicateRecords(Action<int, int>? progress = null)
+    /// <summary>清理媒体库：按内容 hash 去重 + 把旧格式 key 补成内容 hash + 删悬空记录（content:// 经 ContentResolver 读流算 hash）。</summary>
+    public CleanupResult CleanupDuplicateRecords(Action<int, int>? progress = null)
     {
         _hashFailCount = 0;
         global::Android.Util.Log.Info("MusicPlayerSync", "cleanup-start");
         try
         {
-            // 1) 按内容 hash 去重（同内容只留 1 条，优先保留歌单引用的）
-            var result = _songs.DedupeByContentKey(HashContentUri, progress: (c, t) =>
+            // 1) 按内容 hash 去重 + 顺带把旧格式 key 补成内容 hash（同一轮哈希，含只有单行的组）
+            var dedupe = _songs.DedupeByContentKey(HashContentUri, progress: (c, t) =>
             {
                 if (c % 25 == 0 || c == t) global::Android.Util.Log.Info("MusicPlayerSync", $"cleanup {c}/{t}");
                 ReportProgress("清理", c, t);
@@ -499,8 +502,9 @@ public sealed class AndroidLanSync : ILanSync
             });
             // 2) 删除"文件读不到"的悬空记录（MediaStore 条目消失/路径失效），连同其歌单/历史/歌词引用
             var orphans = _songs.DeleteUnreadableSongs(FileReadable);
-            global::Android.Util.Log.Info("MusicPlayerSync", $"cleanup-done dedup={result} orphans={orphans} hashFail={_hashFailCount}");
-            return result + orphans;
+            global::Android.Util.Log.Info("MusicPlayerSync",
+                $"cleanup-done dedup={dedupe.Removed} orphans={orphans} rekeyed={dedupe.Rekeyed} hashFail={_hashFailCount}");
+            return new CleanupResult(dedupe.Removed, orphans, dedupe.Rekeyed);
         }
         catch (Exception ex)
         {
@@ -704,6 +708,7 @@ public sealed class AndroidLanSync : ILanSync
             Album = meta?.Album ?? "",
             Format = string.IsNullOrWhiteSpace(meta?.Format) ? "audio" : meta!.Format,
             SizeBytes = meta?.SizeBytes,
+            DurationMs = meta is { DurationMs: > 0 } m ? m.DurationMs : null, // 有则写入，避免列表显示 "-:--"
             AddedAt = DateTime.UtcNow
         });
     }

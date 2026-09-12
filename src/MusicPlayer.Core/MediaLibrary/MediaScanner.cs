@@ -16,6 +16,10 @@ public sealed record ScanResult(int Added, int Updated, int Skipped, int Failed)
 /// 文件访问经 <see cref="IFileSystem"/>（Windows=System.IO；Android=SAF content:// URI）。
 /// 入库时把标签里的内嵌封面落盘 <see cref="CoverRepo"/>、内嵌歌词写入 <see cref="LyricsRepo"/>（source="embedded"），
 /// 并对“封面有标记但文件缺失/无歌词”的存量歌曲做一次补齐（heal）。
+/// <para>
+/// <b>入库身份 = 内容 hash（AudioKey），不是 path</b>：同一内容已在库但 path 不同（典型：同步下载登记的行用
+/// MediaStore URI、扫描拿到的是 SAF 文档 URI）时**并入既有行而非新增**，避免同一首歌两条记录。
+/// </para>
 /// </summary>
 public sealed class MediaScanner(
     SongRepo songs,
@@ -38,7 +42,19 @@ public sealed class MediaScanner(
             return new ScanResult(0, 0, 0, 0);
         }
 
-        var existing = songs.All().ToDictionary(s => s.FilePath, StringComparer.OrdinalIgnoreCase);
+        var snapshot = songs.All();
+        var existing = snapshot.ToDictionary(s => s.FilePath, StringComparer.OrdinalIgnoreCase);
+        // 按内容 hash 的索引：只索引 "c:" 前缀的行——旧格式 key（path+size+mtime 派生）与内容 hash 不可比，
+        // 不参与吸收（它们的迁移交给"清理重复"，见 SongRepo.RekeyGroups）。
+        var byKey = new Dictionary<string, Song>(StringComparer.Ordinal);
+        foreach (var s in snapshot)
+        {
+            if (s.AudioKey.StartsWith("c:", StringComparison.Ordinal))
+            {
+                byKey.TryAdd(s.AudioKey, s);
+            }
+        }
+        var scannedFolders = directories.All();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var added = 0;
         var updated = 0;
@@ -80,7 +96,39 @@ public sealed class MediaScanner(
                 continue;
             }
 
-            var id = songs.Upsert(BuildSong(file, tag));
+            var built = BuildSong(file, tag);
+            // 同一内容已在库、但 path 不同 → **不新增**，就地并入既有行。
+            // 典型场景：同步下载登记的行用 MediaStore URI 作 path，扫描导入拿到的是 SAF 文档 URI，
+            // 同一物理文件两种 path 会让 Upsert 的唯一键（path）认不出，于是同一首歌两条记录。
+            if (built.AudioKey.StartsWith("c:", StringComparison.Ordinal)
+                && !existing.ContainsKey(built.FilePath) // 该 path 已被别行占用（上面跳过分支不满足而落到这里）→ 改 path 会撞 UNIQUE(path)，只走 Upsert
+                && byKey.TryGetValue(built.AudioKey, out var twin)
+                && !string.Equals(twin.FilePath, built.FilePath, StringComparison.OrdinalIgnoreCase))
+            {
+                // 既有行不是"扫描来的行"（path 不落在任何已注册扫描目录下，如同步登记的 MediaStore URI）
+                // → 连 path 一起改写到扫描路径，使**下一轮扫描按 path 命中直接跳过**（否则每轮都要重读标签 + 重算全量 hash）；
+                // 否则只并字段：同目录两份同内容真文件时固定赢家，不来回翻转（顺序无关、幂等）。
+                var rewritePath = !PathScope.IsUnderAny(twin.FilePath, scannedFolders);
+                var twinPath = twin.FilePath; // 先记下原 path：下面可能被改写，日志要能看到"从哪来"
+                songs.AbsorbScannedFile(twin.Id, built, rewritePath);
+                if (rewritePath)
+                {
+                    twin.FilePath = built.FilePath; // 保持同一次扫描内的内存视图一致
+                }
+                PersistExtras(twin.Id, tag);
+                // 反向补齐：封面文件在、库里没标记（与跳过分支同款 heal）。此时行的 path 已是当前值，
+                // 故 Upsert 会按 path 冲突走 UPDATE（与 AbsorbScannedFile 里"改 path 不能用 Upsert"的告诫不冲突）。
+                if (covers is not null && !twin.HasCover && covers.Get(twin.Id) is not null)
+                {
+                    twin.HasCover = true;
+                    songs.Upsert(twin);
+                }
+                Logging.Log.Info($"scan-absorb id={twin.Id} old={twinPath} new={built.FilePath} rewrite={rewritePath}");
+                updated++;
+                continue;
+            }
+
+            var id = songs.Upsert(built);
             PersistExtras(id, tag);
             if (existing.ContainsKey(file.Path)) updated++; else added++;
         }
@@ -193,12 +241,5 @@ public sealed class MediaScanner(
     }
 
     /// <summary>判断文件路径是否位于某文件夹之下（供 removeMissing 限定作用域，Android content:// 另判）。</summary>
-    private static bool IsUnderFolder(string path, string folder)
-    {
-        if (string.IsNullOrEmpty(folder)) return false;
-        var basePath = folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var withSep = basePath + Path.DirectorySeparatorChar;
-        return path.StartsWith(withSep, StringComparison.OrdinalIgnoreCase)
-            || path.Equals(basePath, StringComparison.OrdinalIgnoreCase);
-    }
+    private static bool IsUnderFolder(string path, string folder) => PathScope.IsUnder(path, folder);
 }

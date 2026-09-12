@@ -143,4 +143,58 @@ public class SongRepoTests
         var result = songs.GetByPlaylist(playlistId);
         Assert.Equal(new[] { @"3.mp3", @"1.mp3", @"2.mp3" }, result.Select(s => s.FilePath));
     }
+
+    [Fact]
+    public void AbsorbScannedFile_keeps_id_refs_and_existing_metadata()
+    {
+        using var temp = new TempDb();
+        var repo = new SongRepo(temp.Db);
+        var playlists = new PlaylistRepo(temp.Db);
+        var id = repo.Upsert(MakeSong(@"C:\music\a.mp3")); // Artist=Artist / Album=Album / DurationMs=200000 / AddedAt=现在
+        var pl = playlists.Create("歌单");
+        playlists.AddSong(pl, id);
+        var before = repo.GetById(id)!;
+
+        repo.AbsorbScannedFile(id, new Song
+        {
+            FilePath = @"C:\music\scanned\a.mp3",
+            AudioKey = "c:NEW",
+            Title = "新标题",
+            Artist = "",   // 标签里没有歌手 → 不能覆盖对端/既有元数据
+            Album = "",
+            Format = "flac",
+            SizeBytes = 2048,
+            DurationMs = 1234
+        }, rewritePath: true);
+
+        var after = repo.GetById(id)!;
+        Assert.Single(repo.All());                                          // 没有插出第二行（用 Upsert 就会）
+        Assert.Equal(id, after.Id);                                         // id 不变 → 引用不悬空
+        Assert.Equal([id], playlists.GetSongIds(pl));
+        Assert.Equal(@"C:\music\scanned\a.mp3", after.FilePath);            // rewritePath=true 才改 path
+        Assert.Equal("新标题", after.Title);
+        Assert.Equal("Artist", after.Artist);                               // 空标签不覆盖
+        Assert.Equal("Album", after.Album);
+        Assert.Equal(1234, after.DurationMs);                               // 时长补上
+        Assert.Equal("c:NEW", after.AudioKey);
+        Assert.Equal("flac", after.Format);
+        Assert.Equal(before.AddedAt, after.AddedAt);                        // 入库时间不动
+    }
+
+    [Fact]
+    public void AbsorbScannedFile_without_rewrite_keeps_path()
+    {
+        using var temp = new TempDb();
+        var repo = new SongRepo(temp.Db);
+        var id = repo.Upsert(MakeSong(@"C:\music\a.mp3"));
+
+        repo.AbsorbScannedFile(id, new Song
+        {
+            FilePath = @"C:\music\scanned\a.mp3", AudioKey = "c:NEW", Title = "新标题", Format = "mp3"
+        }, rewritePath: false);
+
+        var after = repo.GetById(id)!;
+        Assert.Equal(@"C:\music\a.mp3", after.FilePath); // 只并字段，不动 path
+        Assert.Equal("新标题", after.Title);
+    }
 }

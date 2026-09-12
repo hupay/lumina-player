@@ -596,28 +596,39 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private IReadOnlyList<string>? _duplicateNames;
     [ObservableProperty] private int _duplicateRecordCount;
 
+    /// <summary>尚未迁到内容 hash（旧格式 path 派生 key）的记录数：这些行不点一次清理就不会被迁移，故预览要提示。</summary>
+    [ObservableProperty] private int _pendingRekeyCount;
+
     public int DuplicateCount => (DuplicateNames?.Count ?? 0) + DuplicateRecordCount;
 
     public string DuplicateSummaryText => DuplicateRecordCount > 0
         ? $"发现重复：媒体库 {DuplicateRecordCount} 条记录、下载目录 {DuplicateNames?.Count ?? 0} 个文件（同一内容多份，各保留一份）。确认清理？"
-        : $"发现 {DuplicateNames?.Count ?? 0} 个重复文件（同一内容多份，各保留一份）。确认清理？";
+        : DuplicateNames is { Count: > 0 }
+            ? $"发现 {DuplicateNames.Count} 个重复文件（同一内容多份，各保留一份）。确认清理？"
+            : $"有 {PendingRekeyCount} 条记录待补齐内容标识（跨端统一身份，补齐后不会再出现同一首歌两条记录）。确认执行？";
 
     [RelayCommand]
     private async Task ScanDuplicatesAsync()
     {
         CleanStatus = "正在扫描重复…";
         var dups = await Task.Run(() => _services.Lan.ScanSyncDuplicates());
-        var records = await Task.Run(() => _services.Lan.CountDuplicateRecords());
+        var preview = await Task.Run(() => _services.Lan.PreviewDuplicates());
         DuplicateNames = dups;
-        DuplicateRecordCount = records;
+        DuplicateRecordCount = preview.Duplicates;
+        PendingRekeyCount = preview.PendingRekey;
         OnPropertyChanged(nameof(DuplicateCount));
         OnPropertyChanged(nameof(DuplicateSummaryText));
-        if (DuplicateCount == 0)
+        if (DuplicateCount == 0 && PendingRekeyCount == 0)
         {
             CleanStatus = "未发现重复";
             return;
         }
-        CleanStatus = $"发现重复：库 {DuplicateRecordCount} 条、文件 {DuplicateNames?.Count ?? 0} 个";
+        // 只有"旧格式内容标识"待迁移时也要弹确认：这些行不点清理就永远不会被补成内容 hash，
+        // 而扫描按内容 hash 认不出它们 → 同一首歌的两条记录会一直僵在那里。
+        CleanStatus = DuplicateCount > 0
+            ? $"发现重复：库 {DuplicateRecordCount} 条、文件 {DuplicateNames?.Count ?? 0} 个"
+              + (PendingRekeyCount > 0 ? $"，另有 {PendingRekeyCount} 条待补齐内容标识" : "")
+            : $"另有 {PendingRekeyCount} 条待补齐内容标识";
         IsConfirmDuplicate = true; // 弹窗：发现 N 个，需确认才清理
     }
 
@@ -639,14 +650,16 @@ public sealed partial class SettingsViewModel : ObservableObject
         CleanStatus = "正在清理重复…";
         try
         {
-            // 1) 先清理媒体库记录（同内容只留一条，转移引用；后台线程，避免读大文件阻塞主线程）
-            var removed = await Task.Run(() => _services.Lan.CleanupDuplicateRecords());
+            // 1) 先清理媒体库记录（同内容只留一条 + 旧格式 key 就地补成内容 hash；后台线程，避免读大文件阻塞主线程）
+            var result = await Task.Run(() => _services.Lan.CleanupDuplicateRecords());
             // 2) 再扫描并删除"不被任何在库记录引用"的重复文件（在去重后进行，避免误删保留项）
             var names = await Task.Run(() => _services.Lan.ScanSyncDuplicates());
             var okFiles = names.Count > 0 && await Task.Run(() => _services.Lan.DeleteSyncDuplicates(names));
-            CleanStatus = removed > 0
-                ? $"已清理：媒体库 {removed} 条重复/悬空记录" + (okFiles ? $"，下载目录 {names.Count} 个重复文件" : "")
-                : okFiles ? $"已删除 {names.Count} 个重复文件" : "未发现可清理的重复";
+            var parts = new List<string>();
+            if (result.Total > 0) parts.Add($"媒体库 {result.Total} 条重复/悬空记录");
+            if (result.Rekeyed > 0) parts.Add($"补齐内容标识 {result.Rekeyed} 条");
+            if (okFiles) parts.Add($"下载目录 {names.Count} 个重复文件");
+            CleanStatus = parts.Count > 0 ? "已清理：" + string.Join("、", parts) : "未发现可清理的重复";
             _library.Reload(); // 记录已删，刷新媒体库
         }
         catch (Exception ex)
@@ -658,6 +671,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         {
             DuplicateNames = null;
             DuplicateRecordCount = 0;
+            PendingRekeyCount = 0;
             CleanHasProgress = false;
             IsCleaning = false;
             OnPropertyChanged(nameof(DuplicateCount));
@@ -670,6 +684,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         DuplicateNames = null;
         DuplicateRecordCount = 0;
+        PendingRekeyCount = 0;
         IsConfirmDuplicate = false;
         OnPropertyChanged(nameof(DuplicateCount));
         OnPropertyChanged(nameof(DuplicateSummaryText));
