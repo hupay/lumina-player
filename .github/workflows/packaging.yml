@@ -1,8 +1,10 @@
 name: packaging
 
-# 一键打包（版本自举）：pack.ps1 计数 +1 一次并发布 PC + Android APK（两端同号）。
-# 手动触发（Actions → Run workflow）或打 v* 标签自动打包；产物在 Artifacts 可下载。
-# 版本计数写回 version/buildcount.txt 并 commit 回仓库，下次构建继续自增。
+# GitHub Actions 从源码构建并发布 Release（不是本地打包后手工上传）：
+#   手动触发 / 打 v* 标签 → 版本计数 → 发布 PC(NativeAOT) + Android APK →
+#   生成 zip + SHA256 → 创建 GitHub Release（产物来自 CI）→ 计数写回仓库。
+# 用 GITHUB_TOKEN 创建 tag/release 不会再次触发本工作流（GitHub 的防环机制）。
+
 on:
   workflow_dispatch:
   push:
@@ -10,40 +12,101 @@ on:
 
 jobs:
   package:
-    name: 打包（版本计数+1，PC + APK 同号）
+    name: 构建并发布（PC + APK 同号，Release 由 CI 生成）
     runs-on: windows-latest
     permissions:
-      contents: write          # 允许把计数文件 commit 回仓库
+      contents: write          # 创建 Release / tag 并写回版本计数
     steps:
       - uses: actions/checkout@v4
         with:
-          persist-credentials: true    # 保证末尾能 push 计数回仓库
-      - uses: actions/setup-java@v4    # Android 构建需 JDK17
+          persist-credentials: true
+
+      - uses: actions/setup-java@v4          # Android 构建需 JDK17
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3   # Android SDK；$ANDROID_HOME 供 .NET Android 使用（csproj 条件属性已兼容）
+
+      - uses: android-actions/setup-android@v3   # $ANDROID_HOME 供 .NET Android 使用
+
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
 
-      - name: pack.ps1（计数+1，发布 PC + APK）
+      - name: 安装 .NET Android workload
+        shell: pwsh
+        run: dotnet workload install android
+
+      - name: pack.ps1（手动触发计数+1；v* 标签沿用标签版本）
         shell: pwsh
         env:
           MP_ACCEPT_ANDROID_LICENSES: '1'
-        run: ./pack.ps1
+        run: |
+          if ("${{ github.event_name }}" -eq "push") {
+            ./pack.ps1 -NoIncrement
+          } else {
+            ./pack.ps1
+          }
 
-      - name: 上传产物（zip 归档，由 pack.ps1 生成到 artifacts/<版本>/）
-        uses: actions/upload-artifact@v4
-        with:
-          name: MusicPlayer-release
-          path: artifacts/**/*.zip
+      - name: 读取版本号
+        id: ver
+        shell: pwsh
+        run: |
+          $year = (Get-Content version/buildyear.txt -Raw).Trim()
+          $count = (Get-Content version/buildcount.txt -Raw).Trim()
+          "ver=1.$year.$count" >> $env:GITHUB_OUTPUT
 
-      - name: 提交版本计数回仓库（供下次构建自增）
+      - name: 生成 SHA256 校验和
+        shell: pwsh
+        run: |
+          $ver = "${{ steps.ver.outputs.ver }}"
+          $dir = Join-Path $PWD "artifacts/$ver"
+          $lines = Get-ChildItem -Path $dir -Filter '*.zip' | ForEach-Object {
+            $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $($_.Name)"
+          }
+          $lines | Set-Content -Path (Join-Path $dir 'sha256.txt') -Encoding utf8
+          Get-Content (Join-Path $dir 'sha256.txt')
+
+      - name: 提交版本计数回仓库（仅手动触发）
+        if: github.event_name == 'workflow_dispatch'
         shell: pwsh
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add version/buildcount.txt
-          git commit -m "打包：版本计数 +1" || echo "计数未变化，跳过提交"
+          git add version/buildcount.txt version/buildyear.txt
+          git diff --cached --quiet || git commit -m "打包：版本计数 +1（v${{ steps.ver.outputs.ver }}）"
           git push
+
+      - name: 创建 GitHub Release（产物由本次 CI 构建）
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ver = "${{ steps.ver.outputs.ver }}"
+          $tag = if ("${{ github.event_name }}" -eq "push") { "${{ github.ref_name }}" } else { "v$ver" }
+          $dir = Join-Path $PWD "artifacts/$ver"
+          $assets = @(Get-ChildItem -Path $dir -Filter '*.zip' | ForEach-Object { $_.FullName })
+          $assets += (Join-Path $dir 'sha256.txt')
+          $notes = @"
+          Lumina（流光）音乐播放器 $ver —— 由 GitHub Actions 从源码构建并发布。
+
+          - PC.$ver.zip：Windows x64 NativeAOT 原生单文件，解压即用（已剔除 pdb）
+          - Android.$ver.zip：Android arm64 签名 APK
+          - sha256.txt：产物 SHA-256 校验和
+
+          AI 协作作品 · MIT 协议 · 源码：https://github.com/hupay/lumina-player
+          "@
+          $existing = gh release view $tag 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $assets --clobber
+          } elseif ("${{ github.event_name }}" -eq "push") {
+            gh release create $tag --verify-tag --title "Lumina（流光）$ver" --notes $notes $assets
+          } else {
+            gh release create $tag --title "Lumina（流光）$ver" --notes $notes $assets
+          }
+
+      - name: 上传 Actions Artifact（调试留存）
+        uses: actions/upload-artifact@v4
+        with:
+          name: Lumina-${{ steps.ver.outputs.ver }}
+          path: artifacts/${{ steps.ver.outputs.ver }}/*
