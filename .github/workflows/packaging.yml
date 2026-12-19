@@ -27,6 +27,10 @@ jobs:
           java-version: '17'
 
       - uses: android-actions/setup-android@v3   # $ANDROID_HOME 供 .NET Android 使用
+        with:
+          # 默认会装已废弃的 tools 包（sdkmanager tools 报 exit 1），只装 platform-tools；
+          # 具体的 platform/build-tools 由 .NET Android workload 按需安装，licenses 已在上一步接受
+          packages: 'platform-tools'
 
       - uses: actions/setup-dotnet@v4
         with:
