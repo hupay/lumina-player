@@ -16,3 +16,6 @@ artifacts/
 
 # NativeAOT publish output
 publish/
+
+# WorkBuddy 本地项目数据（含内部记录，不入库）
+.workbuddy/
