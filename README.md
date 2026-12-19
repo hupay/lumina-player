@@ -1,6 +1,10 @@
-# MusicPlayer
+# Lumina（流光）音乐播放器
+
+> **AI 协作作品 / AI-generated project**：本项目由人与 AI 助手协作编写，代码、文档与测试用例均在 AI 辅助下生成并人工审核。遵循 [MIT License](LICENSE)。
 
 轻奢风（light luxury）桌面/移动音乐播放器。基于 .NET 10 + Avalonia，Windows 用 NativeAOT 编译为原生单文件，Android 用 .NET Android（SAF content:// 直读直播）。
+
+> 仓库名沿用工程内部名称 `MusicPlayer`，产品展示名为 **Lumina（流光）**。
 
 支持：MP3 / WAV / FLAC / AAC(M4A)，播放队列与顺序/循环/随机、媒体库（专辑/歌手）、歌单、内嵌封面与歌词、在线补齐封面/歌词、5 段均衡器、频谱动效、播放统计与听歌日历、迷你模式、系统托盘/媒体键、局域网双端双向同步（含音频文件）。
 
@@ -56,6 +60,10 @@ src/MusicPlayer.Android/  Android 头：SAF/MediaPlayer/通知栏/局域网客�
 tests/MusicPlayer.Core.Tests/
 docs/                     设计规划 / 产品一致性 / 功能说明 / 待评估受限项
 ```
+
+## AI 作品声明
+
+本仓库为 **AI 协作生成的作品**：全部源代码、单元测试、文档与设计说明均在 AI 助手辅助下创作，并由作者审阅、测试与维护。作者保留对最终内容的审核与选择性采纳权。
 
 ## 授权
 
